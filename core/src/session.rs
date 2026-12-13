@@ -1,0 +1,179 @@
+use crate::{
+    animator::*,
+    avatar::Avatar,
+    deform::{Pose, deform},
+    frame::{DEFAULT_QUALITY, Format},
+    params::*,
+    raster::*,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+pub fn size(n: usize) -> usize {
+    n.clamp(64, 2048) & !1
+}
+pub struct Session {
+    pub index: usize,
+    pub settings: Settings,
+    pub animator: Animator,
+    pub visible: Vec<bool>,
+    pub fps: usize,
+    pub format: Format,
+    pub jpeg_quality: u8,
+}
+impl Session {
+    pub fn new(a: &Avatar) -> Self {
+        Self {
+            index: 0,
+            settings: Settings {
+                view: View::for_avatar(a),
+                ..Settings::default()
+            },
+            animator: Animator::default(),
+            visible: a.parts.iter().map(|p| p.visible).collect(),
+            fps: 30,
+            format: Format::Jpeg,
+            jpeg_quality: DEFAULT_QUALITY,
+        }
+    }
+    pub fn step(&mut self, cast: &[Avatar], dt: f64) -> Vec<Pose> {
+        deform(&cast[self.index], &self.animator.step(dt))
+    }
+
+    pub fn render(&self, cast: &[Avatar], poses: &[Pose]) -> Vec<u32> {
+        render(&cast[self.index], poses, &self.visible, self.settings)
+    }
+
+    pub fn hello(&self, cast: &[Avatar], cores: usize) -> Value {
+        let a = &cast[self.index];
+        let s = self.settings;
+        let characters: Vec<_> = cast
+            .iter()
+            .map(|c| json!({"id":c.id,"name":c.name}))
+            .collect();
+        let parts: Vec<_> = a
+            .parts
+            .iter()
+            .zip(&self.visible)
+            .map(|(p, v)| json!({"id":p.id,"visible":v}))
+            .collect();
+        let config = json!({
+            "width": s.width, "height": s.height, "fps": self.fps,
+            "threads": s.threads, "simd": s.simd, "maxError": s.error,
+            "format": self.format, "jpegQuality": self.jpeg_quality
+        });
+        json!({
+            "type": "hello", "character": a.id, "characters": characters,
+            "canvas": [a.canvas.width,a.canvas.height], "params": describe(a.can_walk()),
+            "canWalk": a.can_walk(),
+            "expressions": EXPRESSIONS.map(|e|e.0), "mouthShapes": MOUTHS.map(|e|e.0),
+            "parts": parts, "config": config, "view": s.view,
+            "cores": cores
+        })
+    }
+    // Some(true) requests a fresh hello. None rejects malformed messages.
+    pub fn apply(&mut self, text: &str, cast: &[Avatar]) -> Option<bool> {
+        let v = serde_json::from_str::<Value>(text).ok()?;
+        let obj = v.as_object()?;
+        let num = |k: &str, default: f64| obj.get(k).map_or(Some(default), Value::as_f64);
+        let boolean = |k: &str, default: bool| obj.get(k).map_or(Some(default), Value::as_bool);
+        let id = || v["id"].as_str();
+        let a = &mut self.animator;
+        let s = &mut self.settings;
+        match v["type"].as_str()? {
+            "config" => {
+                let next = Settings {
+                    width: size(num("width", s.width as f64)? as usize),
+                    height: size(num("height", s.height as f64)? as usize),
+                    simd: boolean("simd", s.simd)?,
+                    threads: num("threads", s.threads as f64)?.clamp(1., 32.) as usize,
+                    error: num("maxError", s.error as f64)?.clamp(0., 4.) as f32,
+                    ..*s
+                };
+                let format = match obj.get("format") {
+                    Some(value) => Format::deserialize(value).ok()?,
+                    None => self.format,
+                };
+                let quality = match obj.get("jpegQuality") {
+                    Some(value) => value.as_i64()?.clamp(1, 100) as u8,
+                    None => self.jpeg_quality,
+                };
+                self.fps = num("fps", self.fps as f64)?.clamp(1., 120.) as usize;
+                self.format = format;
+                self.jpeg_quality = quality;
+                *s = next;
+            }
+            "view" => {
+                s.view = View {
+                    zoom: num("zoom", s.view.zoom)?.clamp(0.2, 4.),
+                    pan_x: num("panX", s.view.pan_x)?.clamp(-2., 2.),
+                    pan_y: num("panY", s.view.pan_y)?.clamp(-2., 2.),
+                }
+            }
+            "pointer" => {
+                a.pointer = [
+                    v["x"].as_f64()?.clamp(-1., 1.),
+                    v["y"].as_f64()?.clamp(-1., 1.),
+                ]
+            }
+            "mode" => {
+                a.mode = match v["value"].as_str()? {
+                    "demo" => Mode::Demo,
+                    "manual" => Mode::Manual,
+                    "pointer" => Mode::Pointer,
+                    _ => return None,
+                }
+            }
+            "expression" => a.preset(id()?, false)?,
+            "mouthShape" => a.preset(id()?, true)?,
+            "param" => {
+                if index(id()?)? >= LEG_L && !cast[self.index].can_walk() {
+                    return None;
+                }
+                a.set(id()?, v["value"].as_f64()?)?
+            }
+            "walk" if cast[self.index].can_walk() => {
+                let action = match obj.get("action") {
+                    Some(value) => Some(value.as_str()?),
+                    None if obj.contains_key("speed") || obj.contains_key("softness") => None,
+                    _ => return None,
+                };
+                let optional = |key: &str| match obj.get(key) {
+                    Some(value) => value.as_f64().map(Some),
+                    None => Some(None),
+                };
+                a.walk
+                    .configure(action, optional("speed")?, optional("softness")?)?;
+                if action == Some("reset") {
+                    a.manual[LEG_L..].fill(0.);
+                }
+            }
+            "reset" => a.reset(),
+            "character" => {
+                let name = id()?;
+                self.index = cast.iter().position(|c| c.id == name)?;
+                let avatar = &cast[self.index];
+                self.visible = avatar.parts.iter().map(|p| p.visible).collect();
+                s.view = View::for_avatar(avatar);
+                a.springs = Springs::default();
+                a.walk = crate::walk::Walk::default();
+                a.manual[LEG_L..].fill(0.);
+                return Some(true);
+            }
+            "part" => {
+                let name = id()?;
+                let i = cast[self.index].parts.iter().position(|p| p.id == name)?;
+                self.visible[i] = v["visible"].as_bool()?;
+            }
+            "motion" => {
+                (a.auto_blink, a.breath, a.sway) = (
+                    boolean("autoBlink", a.auto_blink)?,
+                    boolean("breath", a.breath)?,
+                    boolean("sway", a.sway)?,
+                )
+            }
+            _ => return None,
+        }
+        Some(false)
+    }
+}

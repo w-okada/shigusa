@@ -1,11 +1,13 @@
 {
   "name": "@shigusa/client",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Typed Shigusa WebSocket client for JPEG and raw I420 video",
+  "description": "Shigusa WebSocket and WebAssembly client for JPEG and raw I420 video",
   "type": "module",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -13,14 +15,19 @@
     }
   },
   "types": "./dist/index.d.ts",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node scripts/build-wasm.mjs && tsc -p tsconfig.json",
     "prepack": "npm run build",
     "test": "npm run build && node --test test/*.test.mjs",
-    "test:server": "npm run build && node --test test/server.mjs"
+    "test:server": "npm run build && node --test test/server.mjs",
+    "bench": "npm run build && node scripts/bench.mjs",
+    "test:parity": "npm run build && node --test test/parity.mjs"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "typescript": "5.9.3"
   }
 }

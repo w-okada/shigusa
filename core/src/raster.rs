@@ -419,6 +419,9 @@ pub fn render(a: &Avatar, poses: &[Pose], visible: &[bool], settings: Settings) 
         }
         .run(&surfaces, a, poses, visible);
     };
+    #[cfg(target_arch = "wasm32")]
+    draw(0, &mut frame);
+    #[cfg(not(target_arch = "wasm32"))]
     if settings.threads <= 1 {
         draw(0, &mut frame)
     } else {

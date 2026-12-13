@@ -1,10 +1,7 @@
 //! Shigusa AVF1 frames. Multibyte fields are little-endian.
 use crate::i420;
-use serde::{Deserialize, Serialize};
+pub use shigusa_core::frame::{DEFAULT_QUALITY, Format, HEADER};
 use turbojpeg::{Compressor, Image, PixelFormat, Subsamp};
-
-pub const DEFAULT_QUALITY: u8 = 85;
-pub const HEADER: usize = 32;
 
 /// Sample at the start of rendering. Unix processes in the same clock domain
 /// can compare this value directly with their own CLOCK_MONOTONIC readings.
@@ -27,14 +24,6 @@ pub fn monotonic_us() -> std::io::Result<u64> {
     use std::{sync::OnceLock, time::Instant};
     static ORIGIN: OnceLock<Instant> = OnceLock::new();
     Ok(ORIGIN.get_or_init(Instant::now).elapsed().as_micros() as u64)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, clap::ValueEnum)]
-#[serde(rename_all = "lowercase")]
-#[repr(u8)]
-pub enum Format {
-    I420 = 0,
-    Jpeg = 1,
 }
 
 pub struct Encoder {
@@ -85,18 +74,15 @@ impl Encoder {
                 packet
             }
         };
-        let size = (packet.len() - HEADER) as u32;
-        packet[..4].copy_from_slice(b"AVF1");
-        packet[4] = format as u8;
-        packet[5] = HEADER as u8;
-        // Bytes 6..8 are reserved flags, initialized to zero.
-        packet[8..10].copy_from_slice(&(width as u16).to_le_bytes());
-        packet[10..12].copy_from_slice(&(height as u16).to_le_bytes());
-        packet[12..16].copy_from_slice(&size.to_le_bytes());
-        // Assign before queueing, so dropped frames leave visible gaps.
         self.frame_id += 1;
-        packet[16..24].copy_from_slice(&self.frame_id.to_le_bytes());
-        packet[24..32].copy_from_slice(&timestamp_us.to_le_bytes());
+        shigusa_core::frame::write_header(
+            &mut packet,
+            width,
+            height,
+            format,
+            self.frame_id,
+            timestamp_us,
+        );
         Ok(packet)
     }
 }

@@ -1,9 +1,11 @@
 # Shigusa
 
-Shigusa は、一枚絵や文章から 2D アバターを作り、ブラウザで動かせる配信システムです。サーバーが CPU で描画した映像を WebSocket で配信します。ブラウザの初期設定は JPEG（品質 85）です。映像処理用に非圧縮の I420 RAW も選べます。
+Shigusa は、一枚絵や文章から 2D アバターを作り、ブラウザで動かせる配信システムです。Rust の描画エンジンをサーバーで動かして WebSocket で配信する方法と、ブラウザや Node.js の Worker 内で WebAssembly（WASM）として動かす方法があります。ブラウザの初期設定は JPEG（品質 85）です。映像処理用に非圧縮の I420 RAW も選べます。
 
 | ディレクトリ | 内容 |
 | --- | --- |
+| [core/](core/) | 共通ライブラリ `shigusa-core`。素材、アニメーション、描画、操作、I420 と AVF1 |
+| [wasm/](wasm/) | SDK の Worker で動かす `shigusa-wasm`。JPEG は Rust で圧縮 |
 | [server/](server/) | Rust の実行ファイル `shigusa`、ビューア、キャラクター素材、描画テスト |
 | [sdk/typescript/](sdk/typescript/) | TypeScript SDK `@shigusa/client`。アプリから映像受信とアバターの操作が可能 |
 | [tools/shigusa-gen/](tools/shigusa-gen/) | Python パッケージ `shigusa_gen`。素材の生成、検査、変換 |
@@ -29,17 +31,31 @@ cargo run --release --locked -- serve
 - 歩き方は「標準」と「しなやか」の間をスライダーで調節できます。両端のボタンで切り替えることもできます。画面の初期値は「しなやか」です。足を中心に寄せ、腕振りと上体の揺れを抑えます。前後の歩幅は次の「前進」から変わり、それ以外は歩行中にも調節できます。
 - 「停止」は現在の奥行きで歩行を止め、手動で設定した脚の姿勢に戻します。「立ち位置を戻す」は脚の設定も初期化し、手前の立ち姿に戻します。
 
+### ビルド済みサーバーを使う
+
+[GitHub Actions](.github/workflows/build.yml) は push、プルリクエスト、手動実行で以下の成果物を作ります。各 OS でネイティブビルドとテストを実行します。
+
+| 対象 | 成果物 |
+| --- | --- |
+| Linux | `shigusa-linux-x64`、`shigusa-linux-arm64` |
+| Windows | `shigusa-windows-x64` |
+| macOS | `shigusa-macos-arm64`、`shigusa-macos-x64` |
+| TypeScript SDK（WASM 同梱） | `shigusa-typescript` |
+
+Actions の実行画面から対象の成果物を取得します。サーバーは中の tar.gz または zip も展開し、`assets/` がある場所で `./shigusa serve --host 127.0.0.1 --project-root .` を実行します。Windows では `.\shigusa.exe serve --host 127.0.0.1 --project-root .` を使います。配布用の素材は「あで」のみです。キャラクターの新規生成にはリポジトリの [生成ツール](tools/shigusa-gen/) が別途必要です。
+
 ### TypeScript アプリから使う
 
-Node.js 22 以上のアプリから [TypeScript SDK](sdk/typescript/README.md) をインポートできます。サンプルや各メソッドの使い方は [TypeScript SDK ガイド](docs/sdk.html) をブラウザで開いてください。リポジトリのルートで以下を実行します。
+Node.js 22 以上またはブラウザのアプリから [TypeScript SDK](sdk/typescript/README.md) をインポートできます。サンプルや各メソッドの使い方は [TypeScript SDK ガイド](docs/sdk.html) をブラウザで開いてください。SDK をソースから作るときは Rust と Node.js 22 以上を用意し、リポジトリのルートで以下を実行します。
 
 ```sh
+rustup target add wasm32-unknown-unknown
 cd sdk/typescript
 npm ci
 npm pack
 ```
 
-生成した `shigusa-client-0.1.0.tgz` をアプリにコピーし、アプリ側で `npm install ./shigusa-client-0.1.0.tgz` を実行します。サーバーを起動した状態で、ESM から以下のように使用します。
+生成した `shigusa-client-0.2.0.tgz` をアプリにコピーし、アプリ側で `npm install ./shigusa-client-0.2.0.tgz` を実行します。サーバーを起動した状態で、ESM から以下のように使用します。
 
 ```ts
 import { ShigusaClient } from "@shigusa/client";
@@ -54,7 +70,15 @@ avatar.setExpression("smile");
 // アプリの終了時に avatar.close() を呼ぶ。
 ```
 
-SDK は WebSocket 通信、AVF1 の解析、操作と再接続を担当します。LiveKit への変換・配信や音声同期はアプリ側で実装します。映像だけを先頭オフセット 0 で渡す場合は `frame.copyPayload()` を使います。[AVF1 のフレーム構造](#avf1-のフレーム構造) も参照してください。
+`backend` の既定値は `"websocket"` です。手元で描画するには上のコンストラクターを次のように変更します。素材ディレクトリ（`avatar.json` と `parts/`）をアプリにコピーしてください。
+
+```ts
+const avatar = new ShigusaClient({
+  backend: "wasm", assets: "./assets/ade", format: "i420", width: 648, height: 864, fps: 30,
+});
+```
+
+WASM では Shigusa サーバーを起動せずに、同じ映像・操作 API を利用できます。[素材の指定と計測手順](sdk/typescript/README.md#wasm-でローカル描画する) も参照してください。LiveKit への変換・配信や音声同期はアプリ側で実装します。映像だけを先頭オフセット 0 で渡す場合は `frame.copyPayload()` を使います。[AVF1 のフレーム構造](#avf1-のフレーム構造) も参照してください。
 
 ### 配信形式と JPEG 品質
 
@@ -72,7 +96,7 @@ SDK は WebSocket 通信、AVF1 の解析、操作と再接続を担当します
 
 #### AVF1 のフレーム構造
 
-各 WebSocket バイナリメッセージは [Shigusa 独自の AVF1 ヘッダー](server/src/frame.rs)と 1 枚の映像です。数値はすべて符号なし、複数バイトの値はリトルエンディアンです。**旧 16 バイト版とは互換性がありません。** ビューアはサーバー更新後に再読み込みしてください。外部クライアントは旧 `compression` 設定から `format` に切り替えてください。
+各 WebSocket バイナリメッセージは [Shigusa 独自の AVF1 ヘッダー](core/src/frame.rs)と 1 枚の映像です。数値はすべて符号なし、複数バイトの値はリトルエンディアンです。**旧 16 バイト版とは互換性がありません。** ビューアはサーバー更新後に再読み込みしてください。外部クライアントは旧 `compression` 設定から `format` に切り替えてください。
 
 | バイト位置 | フィールド | 内容 |
 | --- | --- | --- |
@@ -179,7 +203,8 @@ uv run --project tools/shigusa-gen --env-file .env generate --out work/person --
 ## 検証する
 
 ```sh
-cargo test --release --locked --manifest-path server/Cargo.toml
+cargo test --release --locked
+rustup target add wasm32-unknown-unknown
 (cd sdk/typescript && npm ci && npm test)
 uv run --project tools/shigusa-gen python -m unittest discover -s tools/shigusa-gen/tests
 ```

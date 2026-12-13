@@ -5,7 +5,7 @@ export interface VideoFrame {
   readonly width: number;
   readonly height: number;
   readonly frameId: bigint;
-  /** Render start on the server's monotonic clock, in microseconds. */
+  /** Render start on the renderer’s monotonic clock, in microseconds. */
   readonly timestampUs: bigint;
   /** Shared view without the AVF1 header. Treat as read-only. */
   readonly payload: Uint8Array;
@@ -17,7 +17,7 @@ function copyPayload(this: VideoFrame) {
   return new Uint8Array(this.payload);
 }
 
-/** Decode a complete WebSocket binary message. The legacy 16-byte header is unsupported. */
+/** Decode a complete AVF1 binary message. The legacy 16-byte header is unsupported. */
 export function parseAvf1(input: ArrayBuffer | Uint8Array): VideoFrame {
   const packet = input instanceof Uint8Array ? input : new Uint8Array(input);
   const v = new DataView(packet.buffer, packet.byteOffset, packet.byteLength);

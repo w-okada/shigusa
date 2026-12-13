@@ -1,26 +1,50 @@
 # @shigusa/client
 
-Shigusa サーバーの WebSocket クライアントです。Node.js 22 以上の標準 WebSocket を使う ESM パッケージで、TypeScript の型定義を同梱します。実行時に追加の npm 依存はありません。サーバーは別プロセスで起動します。
+WebSocket 配信と WebAssembly（WASM）によるローカル描画に共通の TypeScript SDK です。Node.js 22 以上とモジュール Worker 対応ブラウザで使える ESM パッケージです。型定義と WASM を同梱し、実行時に追加の npm 依存はありません。
 
 ## アプリに組み込む
 
-Shigusa のリポジトリで実行します。
+ソースからパッケージを作る場合は Rust と Node.js 22 以上を用意し、Shigusa のリポジトリで実行します。配布済みの tgz を利用するアプリでは Rust は不要です。
 
 ```sh
+rustup target add wasm32-unknown-unknown
 cd sdk/typescript
 npm ci
 npm pack
 ```
 
-生成された `shigusa-client-0.1.0.tgz` をアプリのプロジェクトにコピーし、アプリ側でインストールします。npm レジストリへの公開は不要です。
+生成された `shigusa-client-0.2.0.tgz` をアプリのプロジェクトにコピーし、アプリ側でインストールします。npm レジストリへの公開は不要です。
 
 ```sh
-npm install ./shigusa-client-0.1.0.tgz
+npm install ./shigusa-client-0.2.0.tgz
 ```
 
 同じマシンで開発する場合は、SDK 側で `npm ci && npm run build` を実行し、アプリ側で `npm install /path/to/shigusa/sdk/typescript` としても使えます。ソースを変更したら SDK を再ビルドしてください。
 
+## WASM でローカル描画する
+
+同梱の `server/assets/generated-32fbbce5a422e01ff530b4c51b9edde5/` をアプリの `assets/ade/` にコピーします。SDK の tgz はキャラクター素材を含みません。
+
+```ts
+import { ShigusaClient } from "@shigusa/client";
+
+const avatar = new ShigusaClient({
+  backend: "wasm", assets: "./assets/ade", format: "i420", fps: 30,
+});
+avatar.onFrame(frame => console.log(frame.frameId, frame.payload.byteLength));
+await avatar.connect();
+avatar.setMode("demo");
+// 終了時に avatar.close() を呼ぶ。
+```
+
+- Node.js の相対パスはプロセスの作業ディレクトリ基準です。`file:` URL と HTTP(S) URL も指定できます。
+- ブラウザでは配信するページを基準に素材の URL を解決します。静的配信なら `dist/` を一式そのまま配置し、`./dist/index.js` からインポートします。`worker.js` と `shigusa.wasm` も配信してください。別の場所の WASM は `wasmUrl` で指定できます。ブラウザが PNG を取得するため、公開範囲に注意してください。
+- `assets` には `avatar.json` が入るディレクトリを指定します。末尾のディレクトリ名が ID になります。複数なら `assets: { ade: "./assets/ade", other: "./assets/other" }` と指定し、`character` または `setCharacter()` で選択します。接続時に全素材を読み込むので、大きい場合は `timeoutMs` を調整します。
+- WebSocket の `url` は省きます。各クライアントは専用 Worker を 1 つ起動し、`close()` で終了します。WASM は `threads: 1`、`simd: false` 固定です。`processCpuPercent` は `null` です。JPEG は Rust の jpeg-encoder、ネイティブ版は libjpeg-turbo を使うので圧縮結果は異なります。
+
 ## 映像と操作
+
+WebSocket で使う場合はサーバーを起動します。`backend: "websocket"` は省略できます。
 
 ```ts
 import { ShigusaClient, type VideoFrame } from "@shigusa/client";
@@ -62,7 +86,7 @@ function stop() {
 
 - `frame.payload` は AVF1 ヘッダーを除いた `Uint8Array` です。全リスナーが同じデータを参照します。読み取り専用として扱ってください。`payload.buffer` にはヘッダーも入ります。
 - 先頭オフセット 0 が必要な API や所有権を渡す相手には `frame.copyPayload()` を使います。I420 では Y、U、V が隙間なく並び、長さは `width * height * 3 / 2`。JPEG では単独でデコードできる 1 枚の画像です。
-- `frameId` と `timestampUs` はどちらも `bigint`。番号は接続ごとに 1 から始まり、破棄や設定変更により欠番が生じます。時刻はサーバーの描画開始時の単調増加時計（µs）です。再接続時には差分の基準を取り直してください。
+- `frameId` と `timestampUs` はどちらも `bigint`。番号は接続ごとに 1 から始まり、破棄や設定変更により欠番が生じます。時刻はサーバーまたは Worker の描画開始時の単調増加時計（µs）です。再接続時には差分の基準を取り直してください。
 - WebRTC の映像フレームへの変換、トラック管理、音声との同期や割り込み処理は、SDK をインポートするアプリ側で実装します。映像サイズは各フレームから取得します。
 - 自前の WebSocket で受信した場合は `parseAvf1(packet)` だけをインポートできます。引数は `ArrayBuffer` または `Uint8Array`（Node.js の Buffer を含む）。不正なヘッダーやサイズには例外を送出します。
 
@@ -77,7 +101,7 @@ function stop() {
 | `connected` / `hello` | 接続準備済みかどうかと、最後に受け取った対象キャラクターの情報。hello は全操作の現在値を表さない。 |
 | `onHello` / `onStats` / `onWalk` | 選択中キャラクターの情報、約 1 秒ごとの集計、歩行状態を通知。キャラクター一覧の更新でも hello が届く。 |
 | `onFrame` | フレームごとに呼ぶ。リスナーが返した Promise の処理中は、そのリスナー用に最新の 1 枚だけを待機させる。 |
-| `droppedFrames` | 処理待ち中に置き換えた枚数。全購読の合計で接続ごとに初期化。サーバー側の破棄数は `stats.dropped`。 |
+| `droppedFrames` | 処理待ち中に置き換えた枚数。全購読の合計で接続ごとに初期化。サーバーまたは Worker 側の破棄数は `stats.dropped`。 |
 | `onError` / `onDisconnect` | 解析・購読処理などのエラーと、意図しない切断を通知。接続・設定変更の失敗は呼び出し元でも Promise の拒否を処理する。 |
 | `close()` | 保留中の処理と再試行を中止して切断。手動での再接続には同じインスタンスを使える。 |
 
@@ -109,8 +133,24 @@ function stop() {
 ```sh
 npm ci
 npm test
+npm run bench
 # 別のターミナルで Shigusa を起動してから実行
 SHIGUSA_URL=ws://127.0.0.1:8090/ws npm run test:server
+SHIGUSA_URL=ws://127.0.0.1:8090/ws npm run test:parity
+SHIGUSA_URL=ws://127.0.0.1:8090/ws npm run bench
 ```
 
 実サーバーテストは、接続先の既存キャラクターを自分のセッション内で順に選択します。生成 API は使いません。
+
+`test:parity` は手動ポーズの I420 を 2 サイズでバイト比較します。`bench` は WASM を計測し、`SHIGUSA_URL` を指定するとネイティブ版も計測します。サーバーには同梱の「あで」を元の ID で登録してください。ブラウザの確認には `uv run --with playwright playwright install chromium` の後、`uv run ../../tools/verification/wasm.py` を実行します。
+
+### 計測例
+
+Linux x64、Core i9-14900KF、Node.js 24.22.1、同梱の「あで」、デモ、648 × 864、30 fps、描画 1 スレッド、JPEG 品質 85。起動直後の区間を除く約 3 秒の平均です。処理時間は変形・描画・エンコードの合計で、転送やアプリ側の処理は含みません。
+
+| 実行環境 | I420 | JPEG |
+| --- | ---: | ---: |
+| ネイティブ（WebSocket） | 10.45 ms / 30.0 fps | 12.59 ms / 30.0 fps |
+| Node.js（WASM） | 13.54 ms / 30.0 fps | 15.79 ms / 29.9 fps |
+
+同じマシンの Chromium 158 では、ウォームアップ後の約 1 秒で WASM の I420 は 14.29 ms、JPEG は 15.06 ms、どちらも 30.0 fps でした。数値は CPU、ブラウザ、素材、同時実行数で変わります。

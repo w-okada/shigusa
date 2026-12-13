@@ -1,3 +1,4 @@
+import { checkLocal, openSocket, openWorker, type LocalOptions, type Receiver, type Transport } from "./transport.js";
 import { ControlState, validate, type Control } from "./controls.js";
 import { parseAvf1, type VideoFrame } from "./frame.js";
 import { Frames, Signal } from "./listeners.js";
@@ -7,7 +8,12 @@ import {
 } from "./protocol.js";
 
 export interface ClientOptions extends Partial<VideoConfig> {
+  backend?: "websocket" | "wasm";
   url?: string;
+  /** WASM only. A directory, or a map of character IDs to directories. */
+  assets?: string | Record<string, string>;
+  /** Optional replacement for the bundled shigusa.wasm. */
+  wasmUrl?: string;
   character?: string;
   /** Applies to connect, configure and setCharacter. Default 5000 ms. */
   timeoutMs?: number;
@@ -26,7 +32,8 @@ function asError(error: unknown) {
 }
 
 export class ShigusaClient {
-  readonly #url: URL;
+  readonly #url?: URL;
+  readonly #local?: LocalOptions;
   readonly #timeout: number;
   readonly #reconnect: boolean;
   readonly #controls = new ControlState();
@@ -40,7 +47,7 @@ export class ShigusaClient {
 
   #config: Partial<VideoConfig>;
   #character?: string;
-  #socket?: WebSocket;
+  #socket?: Transport;
   #hello?: Hello;
   #pending?: Pending;
   #ready = false;
@@ -49,16 +56,26 @@ export class ShigusaClient {
   #retryEnabled = false;
 
   constructor(options: ClientOptions = {}) {
-    const { url = "ws://127.0.0.1:8090/ws", timeoutMs = 5000, reconnect = false,
+    const { backend = "websocket", url, assets, wasmUrl, timeoutMs = 5000, reconnect = false,
             character, ...config } = options;
-    this.#url = new URL(url);
-    if (!["ws:", "wss:"].includes(this.#url.protocol) || this.#url.hash) {
-      throw new TypeError("Expected a ws:// or wss:// URL without a fragment");
-    }
-    const query = this.#url.searchParams.get("format");
-    if (config.format === undefined && query !== null) {
-      if (query !== "jpeg" && query !== "i420") throw new RangeError("Invalid format");
-      config.format = query;
+    if (backend === "wasm") {
+      if (!assets || (typeof assets !== "string" && typeof assets !== "object") || url !== undefined) {
+        throw new TypeError("WASM requires assets and does not use url");
+      }
+      checkLocal(config);
+      this.#local = { assets, wasmUrl };
+    } else if (backend === "websocket" && assets === undefined && wasmUrl === undefined) {
+      this.#url = new URL(url ?? "ws://127.0.0.1:8090/ws");
+      if (!["ws:", "wss:"].includes(this.#url.protocol) || this.#url.hash) {
+        throw new TypeError("Expected a ws:// or wss:// URL without a fragment");
+      }
+      const query = this.#url.searchParams.get("format");
+      if (config.format === undefined && query !== null) {
+        if (query !== "jpeg" && query !== "i420") throw new RangeError("Invalid format");
+        config.format = query;
+      }
+    } else {
+      throw new TypeError("Invalid backend or unexpected WASM options");
     }
     checkConfig(config);
     range("timeoutMs", timeoutMs, 1, 2147483647);
@@ -86,27 +103,27 @@ export class ShigusaClient {
     if (this.#ready && this.hello) return this.hello;
     if (this.#socket) throw new Error("Connection already in progress");
     clearTimeout(this.#retry);
-    if (this.#config.format) this.#url.searchParams.set("format", this.#config.format);
-    const socket = new WebSocket(this.#url.href);
+    if (this.#config.format) this.#url?.searchParams.set("format", this.#config.format);
+    const receiver: Receiver = {
+      message: data => {
+        if (this.#socket !== socket) return;
+        try {
+          if (typeof data === "string") this.#notification(data);
+          else if (data instanceof ArrayBuffer) this.#frame(data);
+          else throw new Error("Expected a text or binary message");
+        } catch (error) {
+          this.#report(error);
+        }
+      },
+      disconnect: error => {
+        if (this.#socket === socket) this.#end(error);
+      },
+    };
+    const socket = this.#local
+      ? openWorker(this.#local, this.#config, receiver)
+      : openSocket(this.#url!, receiver);
     this.#socket = socket;
     this.#frames.dropped = 0;
-    socket.binaryType = "arraybuffer";
-    socket.onmessage = ({ data }) => {
-      if (this.#socket !== socket) return;
-      try {
-        if (typeof data === "string") this.#notification(data);
-        else if (data instanceof ArrayBuffer) this.#frame(data);
-        else throw new Error("Expected a WebSocket text or binary message");
-      } catch (error) {
-        this.#report(error);
-      }
-    };
-    socket.onerror = () => {
-      if (this.#socket === socket) this.#end(new Error("WebSocket error"));
-    };
-    socket.onclose = ({ code }) => {
-      if (this.#socket === socket) this.#end(new Error("WebSocket closed (" + code + ")"));
-    };
     return this.#wait("connect");
   }
 
@@ -128,11 +145,7 @@ export class ShigusaClient {
       this.#pending.reject(error ?? new Error("Client closed"));
       this.#pending = undefined;
     }
-    // Detach before close. Node can report error + 1006 even on a local close.
-    if (socket) {
-      socket.onclose = socket.onerror = socket.onmessage = null;
-      socket.close();
-    }
+    socket?.close();
     if (error) {
       if (this.#retryEnabled) {
         this.#retry = setTimeout(() => {
@@ -179,7 +192,7 @@ export class ShigusaClient {
       return;
     }
     if (!this.hello && !this.#ready) {
-      if (Object.keys(this.#config).length) this.#send({ ...this.#config, type: "config" });
+      if (!this.#local && Object.keys(this.#config).length) this.#send({ ...this.#config, type: "config" });
       for (const control of this.#controls.saved.values()) {
         try {
           validate(control, msg);
@@ -215,7 +228,7 @@ export class ShigusaClient {
   }
 
   #send(command: object) {
-    if (this.#socket?.readyState !== 1) throw new Error("Socket is not open");
+    if (!this.#socket) throw new Error("Socket is not open");
     this.#socket.send(JSON.stringify(command));
   }
 
@@ -231,6 +244,7 @@ export class ShigusaClient {
     this.#current();
     if (this.#pending) throw new Error("Another change is pending");
     checkConfig(config);
+    if (this.#local) checkLocal(config);
     this.#send({ ...config, type: "config" });
     Object.assign(this.#config, config);
     await this.#wait("configure");

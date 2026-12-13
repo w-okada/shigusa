@@ -38,7 +38,7 @@ enum Command {
         project_root: Option<PathBuf>,
     },
     Bench {
-        #[arg(long, value_enum, default_value = "jpeg")]
+        #[arg(long, default_value = "jpeg")]
         format: Format,
         #[arg(long, default_value_t = DEFAULT_QUALITY, value_parser = clap::value_parser!(u8).range(1..=100))]
         jpeg_quality: u8,

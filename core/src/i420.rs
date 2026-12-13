@@ -4,7 +4,7 @@ pub fn convert(rgba: &[u32], w: usize, h: usize) -> Vec<u8> {
     out
 }
 
-pub(crate) fn convert_into(rgba: &[u32], w: usize, h: usize, out: &mut [u8]) {
+pub fn convert_into(rgba: &[u32], w: usize, h: usize, out: &mut [u8]) {
     assert!(w.is_multiple_of(2) && h.is_multiple_of(2) && w * h == rgba.len());
     let (y, chroma) = out.split_at_mut(w * h);
     let (u, v) = chroma.split_at_mut(w * h / 4);

@@ -149,7 +149,7 @@ footer a:last-child { margin-left:auto }
       Shigusa
     </a>
     <span>開発者向けドキュメント</span>
-    <div class="version">v0.1.0</div>
+    <div class="version">v0.2.0</div>
   </div>
 </header>
 <div class="layout">
@@ -175,31 +175,32 @@ footer a:last-child { margin-left:auto }
   <main id="main">
     <p class="package">@shigusa/client</p>
     <h1>TypeScript SDK ガイド</h1>
-    <p class="lead">Node.js アプリから Shigusa に接続し、アバターの表情や動きを操作しながら、JPEG または I420 の映像を受け取ります。</p>
+    <p class="lead">Node.js やブラウザから WebSocket 配信または WASM 描画を選び、アバターの表情や動きを操作しながら、JPEG または I420 の映像を受け取ります。</p>
     <div class="flow" aria-label="映像がアプリに届くまで">
-      <div><b>Shigusa サーバー</b><small>アバターを描画</small></div>
+      <div><b>サーバー / WASM</b><small>アバターを描画</small></div>
       <span aria-hidden="true">→</span>
       <div><b>TypeScript SDK</b><small>受信・AVF1 の解析</small></div>
       <span aria-hidden="true">→</span>
       <div><b>利用アプリ</b><small>表示・WebRTC 配信</small></div>
     </div>
-    <p class="note">初めて使う方は <a href="#setup">インストール</a> から始めてください。導入済みなら <a href="#start">実行サンプル</a>、LiveKit と組み合わせる場合は <a href="#handoff">映像の受け渡し</a> を参照してください。</p>
+    <p class="note">サーバーを使わずに動かす場合は <a href="#wasm">WASM の使い方</a> を参照してください。初めて使う方は <a href="#setup">インストール</a> から始めてください。導入済みなら <a href="#start">実行サンプル</a>、LiveKit と組み合わせる場合は <a href="#handoff">映像の受け渡し</a> を参照してください。</p>
     <section id="setup">
       <h2><span>01</span>インストール</h2>
-      <p>このガイドでは Shigusa サーバーとアプリを同じマシンで動かします。SDK は <b>Node.js 22 以上</b> の標準 WebSocket を使う ESM パッケージです。TypeScript の型定義を同梱し、実行時に外部パッケージを必要としません。</p>
-      <h3>1. サーバーを起動する</h3>
+      <p>SDK は <b>Node.js 22 以上</b> とモジュール Worker 対応ブラウザで使える ESM パッケージです。TypeScript の型定義を同梱し、実行時に外部パッケージを必要としません。</p>
+      <h3>1. サーバーを起動する（WebSocket の場合）</h3>
       <p>Shigusa リポジトリのルートから実行します。ビルドには Rust、CMake、C コンパイラーが必要です。同梱のキャラクターで試す場合は生成用の API キーを用意する必要はありません。</p>
       <figure class="sample"><figcaption>ターミナル 1 · Shigusa</figcaption><pre tabindex="0"><code id="serve">cd server
 cargo run --release --locked -- serve --host 127.0.0.1</code></pre></figure>
       <p>起動ログに <code>http://127.0.0.1:8090/</code> が表示されたら、そのまま起動しておきます。既にサーバーが動いている場合は、実際の接続先を SDK の <code>url</code> に指定します。</p>
       <h3>2. SDK をパッケージ化する</h3>
-      <p>別のターミナルを開き、同じリポジトリのルートから実行します。<code>npm pack</code> が SDK をビルドし、<code>sdk/typescript/</code> に配布用のファイルを作ります。</p>
-      <figure class="sample"><figcaption>ターミナル 2 · Shigusa</figcaption><pre tabindex="0"><code id="pack">cd sdk/typescript
+      <p>配布済みの tgz があれば手順 3 に進みます。ソースから作成する場合は Rust と Node.js を用意し、リポジトリのルートから実行します。<code>npm pack</code> が SDK をビルドし、<code>sdk/typescript/</code> に配布用のファイルを作ります。</p>
+      <figure class="sample"><figcaption>ターミナル 2 · Shigusa</figcaption><pre tabindex="0"><code id="pack">rustup target add wasm32-unknown-unknown
+cd sdk/typescript
 npm ci
 npm pack</code></pre></figure>
       <h3>3. 利用するアプリに追加する</h3>
-      <p><code>shigusa-client-0.1.0.tgz</code> をアプリの <code>package.json</code> と同じディレクトリにコピーします。新しいディレクトリで試す場合は、まずそこで <code>npm init -y</code> を実行してください。</p>
-      <figure class="sample"><figcaption>ターミナル 2 · アプリのルート</figcaption><pre tabindex="0"><code id="install">npm install ./shigusa-client-0.1.0.tgz
+      <p><code>shigusa-client-0.2.0.tgz</code> をアプリの <code>package.json</code> と同じディレクトリにコピーします。新しいディレクトリで試す場合は、まずそこで <code>npm init -y</code> を実行してください。</p>
+      <figure class="sample"><figcaption>ターミナル 2 · アプリのルート</figcaption><pre tabindex="0"><code id="install">npm install ./shigusa-client-0.2.0.tgz
 npm install --save-dev typescript@5.9.3</code></pre></figure>
       <p class="note">2 行目はサンプルのコンパイル用です。既存の TypeScript プロジェクトでは導入済みのコンパイラーを使えます。SDK はローカル配布のため、パッケージ名だけを指定して公開レジストリから取得する手順はありません。</p>
       <p><b>SDK とアプリを並行して開発する場合</b> は、SDK ディレクトリで <code>npm ci</code> と <code>npm run build</code> を実行し、アプリ側で <code>npm install /path/to/shigusa/sdk/typescript</code> としても使えます。パスを手元の環境に合わせ、SDK の変更後は再ビルドします。</p>
@@ -276,12 +277,37 @@ node main.mjs</code></pre></figure>
 
     <section id="session">
       <h2><span>03</span>接続と映像設定</h2>
+      <h3 id="wasm" data-api="wasm WebAssembly backend assets wasmUrl Worker" data-label="サーバーを使わずに描画する">WASM でローカル描画する</h3>
+      <p>アプリの作業ディレクトリに <code>assets/ade/</code> を作り、<a href="../server/assets/generated-32fbbce5a422e01ff530b4c51b9edde5/avatar.json">「あで」の avatar.json</a> と、同じ場所にある <code>parts/</code> をコピーします。SDK パッケージに素材は含まれません。インストール後、次のコードを <code>local.mjs</code> に保存して <code>node local.mjs</code> で実行します。</p>
+      <figure class="sample"><figcaption>local.mjs</figcaption><pre tabindex="0"><code id="local-mjs"><span class="kw">import</span> { ShigusaClient } from "@shigusa/client";
+
+<span class="kw">const</span> avatar = new ShigusaClient({
+  backend: "wasm", assets: "./assets/ade",
+  format: "i420", width: 648, height: 864, fps: 30
+});
+avatar.onStats(s =&gt; console.log(s.fps, s.rasterMs, s.encodeMs));
+avatar.onFrame(f =&gt; {
+  if (f.frameId === 1n) console.log(f.format, f.payload.length);
+});
+try {
+  await avatar.connect();
+  avatar.setMode("demo");
+  await new Promise(resolve =&gt; setTimeout(resolve, 3000));
+} finally {
+  avatar.close();
+}</code></pre></figure>
+      <p>Node.js では作業ディレクトリ基準のパス、絶対パス、<code>file:</code> または HTTP(S) URL を使えます。ブラウザでは <code>dist/</code> を一式静的配信し、モジュールから <code>./dist/index.js</code> をインポートします。<code>assets</code> はページ基準です。PNG と JSON はブラウザに配信されます。</p>
+      <p>クライアントごとに専用 Worker が起動します。<code>connect()</code> は全素材の読み込みと最初の映像を待ち、<code>close()</code> は Worker を終了します。JPEG と I420 の切り替え、表情、口形、歩行などは両方式で同じ API を使います。JPEG の圧縮結果は実行方式によって異なります。</p>
+      <p class="note">LiveKit に I420 を渡すボットでは、同一プロセス内の Worker で描画すると Shigusa サーバーとの映像転送がなくなります。Worker からアプリへの受け渡しには AVF1 を使います。WebRTC の配信と音声同期はアプリが担当します。</p>
       <h3 id="options" data-api="ShigusaClient ClientOptions url character" data-label="クライアントの作成"> <code>new ShigusaClient(options?)</code></h3>
-      <p>コンストラクターで接続先と初期設定をまとめて指定します。すべて省略可能です。インスタンスを作成した時点では接続は始まりません。</p>
+      <p>コンストラクターで接続先と初期設定をまとめて指定します。既定では WebSocket を使います。インスタンスを作成した時点では接続は始まりません。</p>
       <table class="options">
         <thead><tr><th scope="col">項目</th><th scope="col">既定値</th><th scope="col">指定方法</th></tr></thead>
         <tbody>
-          <tr><th scope="row"><code>url</code></th><td data-field="既定値"><code>ws://127.0.0.1:8090/ws</code></td><td data-field="指定方法"><code>ws://</code> または <code>wss://</code> の URL。フラグメントは付けません。標準サーバーは平文の <code>ws://</code> で待ち受けます。</td></tr>
+          <tr><th scope="row"><code>backend</code></th><td data-field="既定値"><code>"websocket"</code></td><td data-field="指定方法"><code>"websocket"</code> または <code>"wasm"</code>。作成時に選びます。</td></tr>
+          <tr><th scope="row"><code>assets</code></th><td data-field="既定値">WASM で必須</td><td data-field="指定方法">素材ディレクトリを指定すると末尾の名前が ID になります。複数なら <code>{ ade: "./assets/ade", other: "./assets/other" }</code> のように ID とパスを対応付け、<code>setCharacter()</code> で選べます。</td></tr>
+          <tr><th scope="row"><code>wasmUrl</code></th><td data-field="既定値">SDK 同梱</td><td data-field="指定方法">WASM 専用。同じバージョンの <code>shigusa.wasm</code> を別の場所に配置するときに指定します。</td></tr>
+          <tr><th scope="row"><code>url</code></th><td data-field="既定値"><code>ws://127.0.0.1:8090/ws</code></td><td data-field="指定方法">WebSocket 専用。<code>ws://</code> または <code>wss://</code> の URL。フラグメントは付けません。標準サーバーは平文の <code>ws://</code> で待ち受けます。</td></tr>
           <tr><th scope="row"><code>character</code></th><td data-field="既定値">サーバーの初期選択</td><td data-field="指定方法"><code>hello.characters</code> に含まれる文字列の ID。初回は省略して一覧を確認できます。</td></tr>
           <tr><th scope="row"><code>timeoutMs</code></th><td data-field="既定値">5,000</td><td data-field="指定方法">接続・映像設定変更・キャラクター選択を待つ上限時間。1〜2,147,483,647 ms。</td></tr>
           <tr><th scope="row"><code>reconnect</code></th><td data-field="既定値"><code>false</code></td><td data-field="指定方法">初回の接続成功後に<a href="#recovery">自動再接続</a>する場合は <code>true</code>。</td></tr>
@@ -296,8 +322,8 @@ node main.mjs</code></pre></figure>
           <tr><th scope="row"><code>width</code> <code>height</code></th><td data-field="既定値">648 × 864</td><td data-field="指定方法">出力幅と高さ。各 64〜2048 px の偶数。縦横比を保つ場合は両方を指定します。</td></tr>
           <tr><th scope="row"><code>fps</code></th><td data-field="既定値">30</td><td data-field="指定方法">目標フレームレート。1〜120 の整数。</td></tr>
           <tr><th scope="row"><code>jpegQuality</code></th><td data-field="既定値">85</td><td data-field="指定方法">JPEG 品質。1〜100 の整数。I420 の出力中も値を保持します。</td></tr>
-          <tr><th scope="row"><code>threads</code></th><td data-field="既定値">1</td><td data-field="指定方法">描画スレッド数。1〜32 の整数。</td></tr>
-          <tr><th scope="row"><code>simd</code></th><td data-field="既定値"><code>true</code></td><td data-field="指定方法">描画で SIMD を使うかどうかを真偽値で指定します。</td></tr>
+          <tr><th scope="row"><code>threads</code></th><td data-field="既定値">1</td><td data-field="指定方法">描画スレッド数。1〜32 の整数。WASM は 1 固定です。</td></tr>
+          <tr><th scope="row"><code>simd</code></th><td data-field="既定値"><code>true</code></td><td data-field="指定方法">WASM は <code>false</code> 固定です。WebSocket では描画の SIMD 利用を指定します。</td></tr>
           <tr><th scope="row"><code>maxError</code></th><td data-field="既定値">0.25</td><td data-field="指定方法">メッシュ間引きの許容誤差。0〜4 px。0 で間引きを無効にします。</td></tr>
         </tbody>
       </table>
@@ -328,7 +354,7 @@ node main.mjs</code></pre></figure>
           <tr><th scope="row"><code>format</code></th><td data-field="型と用途"><code>VideoFormat</code>。<code>"jpeg"</code> または <code>"i420"</code>。</td></tr>
           <tr><th scope="row"><code>width</code> <code>height</code></th><td data-field="型と用途"><code>number</code>。実際に届いたフレームの幅と高さ（px）。</td></tr>
           <tr id="frame-id" data-api="frameId" data-label="フレーム番号"><th scope="row"><code>frameId</code></th><td data-field="型と用途"><code>bigint</code>。接続ごとに 1 から始まります。送信前の破棄や SDK の読み飛ばしで欠番が生じます。キャラクターや形式の変更後も番号は続きます。</td></tr>
-          <tr id="timestamp" data-api="timestampUs" data-label="描画時刻と音声同期"><th scope="row"><code>timestampUs</code></th><td data-field="型と用途"><code>bigint</code>。サーバーが描画を開始した時点の単調増加時計の値（µs）。日時としては使えません。</td></tr>
+          <tr id="timestamp" data-api="timestampUs" data-label="描画時刻と音声同期"><th scope="row"><code>timestampUs</code></th><td data-field="型と用途"><code>bigint</code>。サーバーまたは Worker が描画を開始した時点の単調増加時計の値（µs）。日時としては使えません。</td></tr>
           <tr id="payload" data-api="payload" data-label="映像バイト列"><th scope="row"><code>payload</code></th><td data-field="型と用途"><code>Uint8Array</code>。ヘッダーを除いた映像領域です。購読者間で共有するため読み取り専用として扱います。</td></tr>
           <tr id="copyPayload" data-api="copyPayload" data-label="オフセット 0 のコピー"><th scope="row"><code>copyPayload()</code></th><td data-field="型と用途"><code>Uint8Array</code>。映像部分だけを独立した配列にコピーします。<code>byteOffset</code> は 0 です。</td></tr>
         </tbody>
@@ -427,7 +453,7 @@ avatar.setParam(<span class="string">"mouthOpen"</span>, 0);</code></pre></figur
         <tbody>
           <tr><th scope="row"><a href="#frame"><code>onFrame</code></a></th><td data-field="コールバックの引数と通知タイミング"><code>VideoFrame</code>。選択中のキャラクターと希望の形式・寸法に合う映像を受信したとき。</td></tr>
           <tr><th scope="row"><a href="#capabilities"><code>onHello</code></a></th><td data-field="コールバックの引数と通知タイミング"><code>Hello</code>。接続、選択、新しいキャラクターの登録などでキャラクター情報を受信したとき。初回の通知時点では映像を待っている場合があります。</td></tr>
-          <tr id="stats" data-api="onStats Stats" data-label="サーバーの統計"><th scope="row"><code>onStats</code></th><td data-field="コールバックの引数と通知タイミング"><code>Stats</code>。約 1 秒ごとにサーバーが集計結果を通知します。</td></tr>
+          <tr id="stats" data-api="onStats Stats" data-label="描画の統計"><th scope="row"><code>onStats</code></th><td data-field="コールバックの引数と通知タイミング"><code>Stats</code>。約 1 秒ごとに描画側が集計結果を通知します。</td></tr>
           <tr id="onWalk" data-api="onWalk WalkEvent" data-label="歩行の状態通知"><th scope="row"><code>onWalk</code></th><td data-field="コールバックの引数と通知タイミング"><code>WalkEvent</code>。歩行状態の変更・再通知時に <code>type: "walk"</code>、キャラクター ID <code>character</code> と <code>action</code>（stop、walk、forward）が届きます。</td></tr>
           <tr id="onError" data-api="onError" data-label="解析・購読エラー"><th scope="row"><code>onError</code></th><td data-field="コールバックの引数と通知タイミング"><code>Error</code>。受信データの解析エラー、リスナーでの例外や Promise の拒否、自動再接続の失敗など。</td></tr>
           <tr id="onDisconnect" data-api="onDisconnect" data-label="切断通知"><th scope="row"><code>onDisconnect</code></th><td data-field="コールバックの引数と通知タイミング"><code>Error</code>。通信断、接続失敗、タイムアウトなどで接続を失ったとき。明示的な <code>close()</code> では呼ばれません。</td></tr>
@@ -442,11 +468,11 @@ avatar.setParam(<span class="string">"mouthOpen"</span>, 0);</code></pre></figur
   });
 });
 <span class="comment">// 記録を終えるときに offStats() を呼ぶ</span></code></pre></figure>
-      <p><code>stats.dropped</code> は集計区間にサーバーが送信待ちから破棄した枚数です。<code>avatar.droppedFrames</code> は接続開始から非同期リスナーの待機中に置き換えた枚数を全購読分合計した値です。再接続で 0 に戻ります。集計期間をそろえるには連続した通知間で後者の差を取ります。</p>
+      <p><code>stats.dropped</code> は集計区間にサーバーまたは Worker が送信待ちから破棄した枚数です。<code>avatar.droppedFrames</code> は接続開始から非同期リスナーの待機中に置き換えた枚数を全購読分合計した値です。再接続で 0 に戻ります。集計期間をそろえるには連続した通知間で後者の差を取ります。</p>
       <table class="">
         <thead><tr><th scope="col">Stats の項目</th><th scope="col">読み方</th></tr></thead>
         <tbody>
-          <tr><th scope="row"><code>type</code> <code>fps</code> <code>dropped</code></th><td data-field="読み方"><code>type</code> は <code>"stats"</code>。fps は破棄分を含むサーバーの毎秒の生成枚数です。</td></tr>
+          <tr><th scope="row"><code>type</code> <code>fps</code> <code>dropped</code></th><td data-field="読み方"><code>type</code> は <code>"stats"</code>。fps は破棄分を含む描画側の毎秒の生成枚数です。</td></tr>
           <tr><th scope="row"><code>width</code> <code>height</code> <code>format</code> <code>jpegQuality</code></th><td data-field="読み方">集計時点の映像設定。変更直後の平均には変更前の映像も含まれます。</td></tr>
           <tr><th scope="row"><code>deformMs</code> <code>rasterMs</code> <code>encodeMs</code></th><td data-field="読み方">動作更新と変形、描画、映像変換と AVF1 作成にかかった 1 枚当たりの平均時間（ms）。</td></tr>
           <tr><th scope="row"><code>bytesPerFrame</code></th><td data-field="読み方">AVF1 ヘッダー込みの平均バイト数。<code>payload.byteLength</code> は映像部分のみのバイト数です。</td></tr>
@@ -485,9 +511,14 @@ avatar.setParam(<span class="string">"mouthOpen"</span>, 0);</code></pre></figur
           <tr><th scope="row">遅延や破棄が増える</th><td data-field="確認すること"><a href="#drops">破棄数</a>を比較します。サーバー側なら fps や解像度、受信側ならリスナーの処理時間やアプリ独自の送信待ちキューを確認します。</td></tr>
         </tbody>
       </table>
+      <h3 id="bench" data-api="bench fps wasm" data-label="描画速度の比較">描画速度を比較する</h3>
+      <p>SDK のソースディレクトリで実行します。WASM だけを計測する場合は <code>npm run bench</code> を使います。次の例では同梱の「あで」を使って両方式を比較します。</p>
+      <figure class="sample"><figcaption>ネイティブ版と Node.js の WASM 版</figcaption><pre tabindex="0"><code id="bench-cmd">SHIGUSA_URL=ws://127.0.0.1:8090/ws npm run bench</code></pre></figure>
+      <p>648 × 864、30 fps、デモ、1 スレッドで、初回集計を除く約 3 秒を平均します。Linux x64、Core i9-14900KF、Node.js 24.22.1 での I420 はネイティブ版 10.45 ms、WASM 版 13.54 ms でした。値は変形・描画・エンコードの合計で、転送時間は含みません。<a href="../sdk/typescript/README.md#計測例">JPEG とブラウザの計測例</a>も参照してください。</p>
       <h3>動作確認</h3>
       <p>SDK のソースを手元で検証する場合はリポジトリのルートから実行します。最後のコマンドは起動中のサーバーに接続し、映像の切り替えやキャラクター選択を確認します。</p>
-      <figure class="sample"><figcaption>SDK のテスト</figcaption><pre tabindex="0"><code id="test">cd sdk/typescript
+      <figure class="sample"><figcaption>SDK のテスト</figcaption><pre tabindex="0"><code id="test">rustup target add wasm32-unknown-unknown
+cd sdk/typescript
 npm ci
 npm test
 SHIGUSA_URL=ws://127.0.0.1:8090/ws npm run test:server</code></pre></figure>
@@ -555,7 +586,7 @@ results.addEventListener("click", event => {
 for (const sample of document.querySelectorAll(".sample")) {
   const caption = sample.querySelector("figcaption");
   const code = sample.querySelector("code");
-  if (["main-mts", "snapshot", "adapter"].includes(code.id)) {
+  if (["main-mts", "snapshot", "adapter", "local-mjs"].includes(code.id)) {
     const save = document.createElement("a");
     save.download = caption.textContent;
     save.href = URL.createObjectURL(new Blob([code.textContent + "\n"], {type:"text/plain;charset=utf-8"}));

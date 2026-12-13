@@ -1,0 +1,73 @@
+name: Build and test
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, platform: linux-x64 }
+          - { runner: ubuntu-24.04-arm, platform: linux-arm64 }
+          - { runner: windows-2022, platform: windows-x64 }
+          - { runner: macos-15, platform: macos-arm64 }
+          - { runner: macos-15-intel, platform: macos-x64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: rustup default stable
+      - if: matrix.platform == 'linux-x64'
+        run: sudo apt-get update && sudo apt-get install -y nasm
+      - if: matrix.platform == 'macos-x64'
+        run: command -v nasm || brew install nasm
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nasm -y
+          "$env:ProgramFiles\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - run: cargo build --release --locked -p shigusa
+      - run: cargo test --release --locked
+      - run: python tools/package_server.py ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shigusa-${{ matrix.platform }}
+          path: shigusa-${{ matrix.platform }}.*
+          if-no-files-found: error
+
+  sdk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: rustup target add wasm32-unknown-unknown
+      - run: npm ci && npm test && npm pack
+        working-directory: sdk/typescript
+      - name: Check WebSocket compatibility and I420 parity
+        run: |
+          cargo build --release --locked -p shigusa
+          server/target/release/shigusa --assets server/assets serve --host 127.0.0.1 --project-root . 2> "$RUNNER_TEMP/shigusa.log" &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl --fail --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:8090/
+          cd sdk/typescript
+          node --test test/server.mjs test/parity.mjs
+      - name: Check the browser worker in Chromium
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python tools/verification/wasm.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shigusa-typescript
+          path: sdk/typescript/shigusa-client-*.tgz
+          if-no-files-found: error

@@ -1,0 +1,3 @@
+# Preserve the existing server CLI and tooling paths.
+[build]
+target-dir = "server/target"

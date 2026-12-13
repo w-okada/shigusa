@@ -1,10 +1,6 @@
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
-use std::{
-    collections::HashMap,
-    fs::{self, File},
-    path::Path,
-};
+use std::{collections::HashMap, path::Path};
 
 pub type Point = [f64; 2];
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -225,9 +221,23 @@ impl Avatar {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::fs::{self, File};
+
+#[cfg(not(target_arch = "wasm32"))]
 pub fn load(dir: &Path) -> Result<Avatar> {
     let bytes = fs::read(dir.join("avatar.json"))?;
-    let raw: serde_json::Value = serde_json::from_slice(&bytes)?;
+    let id = dir.file_name().context("directory name")?.to_string_lossy();
+    load_bytes(&id, &bytes, |name| Ok(fs::read(dir.join(name))?))
+}
+
+/// Decode a manifest and its referenced PNG files from any storage backend.
+pub fn load_bytes(
+    id: &str,
+    bytes: &[u8],
+    mut read: impl FnMut(&str) -> Result<Vec<u8>>,
+) -> Result<Avatar> {
+    let raw: serde_json::Value = serde_json::from_slice(bytes)?;
     let mut a: Avatar = serde_path_to_error::deserialize(&raw).map_err(|e| {
         let path = e.path().to_string();
         let id = path
@@ -266,11 +276,7 @@ pub fn load(dir: &Path) -> Result<Avatar> {
     if let Some(c) = &a.content {
         ensure!(c.bottom > c.top, "content.bottom")
     }
-    a.id = dir
-        .file_name()
-        .context("directory name")?
-        .to_string_lossy()
-        .into();
+    a.id = id.to_owned();
     let mut ids = HashMap::new();
     let mut head = false;
     for (i, p) in a.parts.iter_mut().enumerate() {
@@ -335,7 +341,8 @@ pub fn load(dir: &Path) -> Result<Avatar> {
             !p.image.contains("..") && Path::new(&p.image).is_relative(),
             "{id} image path"
         );
-        p.levels = texture(&dir.join(&p.image), p.mesh)
+        p.levels = read(&p.image)
+            .and_then(|data| texture(&data, p.mesh))
             .with_context(|| format!("{id} image {}", p.image))?;
         for j in 0..=rows {
             for i in 0..=cols {
@@ -357,8 +364,8 @@ pub struct Level {
     pub pixels: Vec<u32>,
     pub occupied: Vec<bool>,
 }
-fn texture(path: &Path, mesh: Mesh) -> Result<Vec<Level>> {
-    let mut decoder = png::Decoder::new(File::open(path)?);
+fn texture(bytes: &[u8], mesh: Mesh) -> Result<Vec<Level>> {
+    let mut decoder = png::Decoder::new(bytes);
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info()?;
     let mut data = vec![0; reader.output_buffer_size()];
@@ -432,6 +439,7 @@ fn texture(path: &Path, mesh: Mesh) -> Result<Vec<Level>> {
     Ok(levels)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn save(path: &Path, w: usize, h: usize, frame: &[u32]) -> Result<()> {
     let mut enc = png::Encoder::new(File::create(path)?, w as u32, h as u32);
     enc.set_color(png::ColorType::Rgba);

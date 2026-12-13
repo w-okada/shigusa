@@ -1,4 +1,5 @@
 use crate::{constants::*, params::*};
+#[cfg(not(target_arch = "wasm32"))]
 use rand::Rng;
 use std::f64::consts::TAU;
 
@@ -44,6 +45,20 @@ impl Springs {
         }
     }
 }
+#[cfg(target_arch = "wasm32")]
+fn wait() -> f64 {
+    // Per-instance blink intervals without an OS entropy source.
+    use std::cell::Cell;
+    thread_local! { static SEED: Cell<u32> = const { Cell::new(0x7451a98b) }; }
+    let n = SEED.with(|seed| {
+        let n = seed.get().wrapping_mul(1664525).wrapping_add(1013904223);
+        seed.set(n);
+        n
+    });
+    BLINK_TIMES[0] + (BLINK_TIMES[1] - BLINK_TIMES[0]) * f64::from(n) / 4294967296.
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn wait() -> f64 {
     rand::thread_rng().gen_range(BLINK_TIMES[0]..BLINK_TIMES[1])
 }
