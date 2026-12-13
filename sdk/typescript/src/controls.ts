@@ -73,7 +73,9 @@ export class ControlState {
   changeCharacter() {
     for (const [key, c] of this.saved) {
       if (c.type === "part" || c.type === "view" || c.type === "walk" ||
-          (c.type === "param" && legs.includes(c.id))) this.saved.delete(key);
+          (c.type === "param" && (legs.includes(c.id) || c.id === "earL" || c.id === "earR"))) {
+        this.saved.delete(key);
+      }
     }
   }
 

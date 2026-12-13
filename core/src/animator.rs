@@ -46,8 +46,8 @@ impl Springs {
     }
 }
 #[cfg(target_arch = "wasm32")]
-fn wait() -> f64 {
-    // Per-instance blink intervals without an OS entropy source.
+fn interval(low: f64, high: f64) -> f64 {
+    // Per-instance intervals without an OS entropy source.
     use std::cell::Cell;
     thread_local! { static SEED: Cell<u32> = const { Cell::new(0x7451a98b) }; }
     let n = SEED.with(|seed| {
@@ -55,12 +55,40 @@ fn wait() -> f64 {
         seed.set(n);
         n
     });
-    BLINK_TIMES[0] + (BLINK_TIMES[1] - BLINK_TIMES[0]) * f64::from(n) / 4294967296.
+    low + (high - low) * f64::from(n) / 4294967296.
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+fn interval(low: f64, high: f64) -> f64 {
+    rand::thread_rng().gen_range(low..high)
+}
 fn wait() -> f64 {
-    rand::thread_rng().gen_range(BLINK_TIMES[0]..BLINK_TIMES[1])
+    interval(BLINK_TIMES[0], BLINK_TIMES[1])
+}
+
+struct Twitch {
+    time: f64,
+    side: usize,
+}
+impl Twitch {
+    fn new() -> Self {
+        Self {
+            time: -interval(2.5, 6.5),
+            side: usize::from(interval(0., 1.) > 0.5),
+        }
+    }
+    fn step(&mut self, dt: f64, p: &mut Params) {
+        self.time += dt;
+        if self.time >= 0.32 {
+            *self = Self::new();
+        } else if self.time > 0. {
+            // A quick outward flick and a smaller rebound, even at rest.
+            let t = self.time / 0.32;
+            let flick = -(TAU * t).sin() * (1. - t).powi(2);
+            let ear = &mut p[EAR_L + self.side];
+            *ear = (*ear + 0.64 * flick).clamp(-1., 1.);
+        }
+    }
 }
 pub struct Animator {
     pub manual: Params,
@@ -75,6 +103,8 @@ pub struct Animator {
     pub walk: crate::walk::Walk,
     time: f64,
     blink_time: f64,
+    ear_pose: [f64; 2],
+    twitch: Option<Twitch>,
 }
 impl Default for Animator {
     fn default() -> Self {
@@ -91,14 +121,23 @@ impl Default for Animator {
             walk: crate::walk::Walk::default(),
             time: 0.,
             blink_time: -wait(),
+            ear_pose: [0.; 2],
+            twitch: None,
         }
     }
 }
 impl Animator {
+    pub(crate) fn select_ears(&mut self, enabled: bool) {
+        self.twitch = enabled.then(Twitch::new);
+        self.manual[EAR_L..=EAR_R].copy_from_slice(if enabled { &self.ear_pose } else { &[0.; 2] });
+        self.targets[EAR_L..=EAR_R].fill(None);
+    }
     pub fn reset(&mut self) {
         self.manual = DEFAULT;
         self.walk = crate::walk::Walk::default();
         self.targets.fill(None);
+        self.ear_pose = [0.; 2];
+        self.select_ears(self.twitch.is_some());
     }
     pub fn set(&mut self, id: &str, value: f64) -> Option<()> {
         let i = index(id)?;
@@ -116,6 +155,12 @@ impl Animator {
             let (_, values) = EXPRESSIONS.iter().find(|(name, _)| *name == id)?;
             for (i, v) in FACE.into_iter().zip(values) {
                 self.targets[i] = Some(*v)
+            }
+            self.ear_pose = ear_pose(id);
+            if self.twitch.is_some() {
+                for (side, value) in self.ear_pose.into_iter().enumerate() {
+                    self.targets[EAR_L + side] = Some(value);
+                }
             }
         }
         Some(())
@@ -202,7 +247,10 @@ impl Animator {
             p[BREATH] = 0.5 + 0.5 * (TAU * t / BREATH_PERIOD).sin()
         }
         if self.sway {
-            self.springs.step(dt, &mut p)
+            self.springs.step(dt, &mut p);
+            if let Some(twitch) = &mut self.twitch {
+                twitch.step(dt, &mut p);
+            }
         } else {
             self.springs = Springs::default()
         }

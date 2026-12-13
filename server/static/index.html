@@ -268,16 +268,16 @@
     section[hidden] {
       display: none;
     }
-    #legs label {
+    #legs label, #ears label {
       display: grid;
       grid-template-columns: 6.8em 1fr 3.4em;
       font-variant-numeric: tabular-nums;
     }
-    #legs input {
+    #legs input, #ears input {
       width: 100%;
       min-width: 0;
     }
-    #legs output {
+    #legs output, #ears output {
       text-align: right;
     }
     #walkStyle {
@@ -398,6 +398,10 @@
         <h2>口形</h2>
         <div class="actions" id="mouths"></div>
         <div class="switches" id="motion"></div>
+      </section>
+      <section id="ears" hidden>
+        <h2>猫耳</h2>
+        <div id="earParams"></div>
       </section>
       <section>
         <h2>配信設定</h2>
@@ -823,6 +827,7 @@
     function clear(obj) {
       for (const key of Object.keys(obj)) delete obj[key];
     }
+    const earNames = { earL: "画面左の耳", earR: "画面右の耳" };
     const legNames = {
       legL: "画面左・前後", kneeL: "画面左・膝",
       legR: "画面右・前後", kneeR: "画面右・膝",
@@ -866,6 +871,7 @@
       });
     $("character").onchange = () => {
       chosen = $("character").value;
+      for (const id of Object.keys(earNames)) delete manual[id];
       resetLegs();
       $("legs").hidden = true;
       clear(view);
@@ -887,8 +893,8 @@
       };
       output.value = value.toFixed(2);
       input.id = "param-" + id;
-      label.append(legNames[id] ?? id, input, output);
-      $(legNames[id] ? "legParams" : "manual").append(label);
+      label.append(legNames[id] ?? earNames[id] ?? id, input, output);
+      $(legNames[id] ? "legParams" : earNames[id] ? "earParams" : "manual").append(label);
     }
     function controls(m) {
       $("legs").hidden = !(m.canWalk || m.canWalkInPlace);
@@ -929,6 +935,8 @@
       function sliders() {
         $("manual").replaceChildren();
         $("legParams").replaceChildren();
+        $("earParams").replaceChildren();
+        $("ears").hidden = !m.params.some(p => earNames[p.id]);
         for (const id of ["zoom", "panX", "panY"])
           slider(
             id,
@@ -940,11 +948,13 @@
               send("view", view);
             },
           );
-        for (const p of m.params)
-          slider(p.id, p.min, p.max, manual[p.id] ?? p.default, (value) => {
+        for (const p of m.params) {
+          const ear = earNames[p.id] ? m.earPoses?.[expression]?.[p.id === "earL" ? 0 : 1] : undefined;
+          slider(p.id, p.min, p.max, manual[p.id] ?? ear ?? p.default, (value) => {
             manual[p.id] = value;
             send("param", { id: p.id, value });
           });
+        }
         showGait(gait);
       }
       function presets() {
@@ -963,7 +973,7 @@
           expression,
           (id) => {
             for (const k of Object.keys(manual))
-              if (/^(eye|brow|mouth)/.test(k)) delete manual[k];
+              if (/^(eye|brow|mouth|ear)/.test(k)) delete manual[k];
             expression = id;
             mouth = null;
             send("expression", { id });

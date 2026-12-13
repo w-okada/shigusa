@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-pub type Params = [f64; 34];
+pub type Params = [f64; 36];
 // Paired channels are contiguous, with the screen-left value first.
 pub const HEAD_YAW: usize = 0;
 pub const HEAD_PITCH: usize = 1;
@@ -25,16 +25,18 @@ pub const SWAY_SIDE: usize = 20;
 pub const SWAY_BACK: usize = 21;
 pub const SWAY_EXTRA: usize = 22;
 pub const BLINK: usize = 23;
-pub const LEG_L: usize = 24;
-pub const LEG_R: usize = 25;
-pub const KNEE_L: usize = 26;
-pub const KNEE_R: usize = 27;
-pub const DISTANCE: usize = 28;
-pub const SHIFT: usize = 29;
-pub const WALK_WEIGHT: usize = 30;
-pub const WALK_TURN: usize = 31;
-pub const INSET_L: usize = 32;
-pub const INSET_R: usize = 33;
+pub const EAR_L: usize = 24;
+pub const EAR_R: usize = 25;
+pub const LEG_L: usize = 26;
+pub const LEG_R: usize = 27;
+pub const KNEE_L: usize = 28;
+pub const KNEE_R: usize = 29;
+pub const DISTANCE: usize = 30;
+pub const SHIFT: usize = 31;
+pub const WALK_WEIGHT: usize = 32;
+pub const WALK_TURN: usize = 33;
+pub const INSET_L: usize = 34;
+pub const INSET_R: usize = 35;
 pub const IDS: [&str; KNEE_R + 1] = [
     "headYaw",
     "headPitch",
@@ -60,6 +62,8 @@ pub const IDS: [&str; KNEE_R + 1] = [
     "swayBack",
     "swayExtra",
     "blink",
+    "earL",
+    "earR",
     "legL",
     "legR",
     "kneeL",
@@ -67,7 +71,7 @@ pub const IDS: [&str; KNEE_R + 1] = [
 ];
 pub const DEFAULT: Params = [
     0., 0., 0., 0., 0., 1., 1., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.5, 0., 0., 0., 0.,
-    0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.,
+    0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.,
 ];
 pub const EXPRESSIONS: [(&str, [f64; 9]); 7] = [
     ("neutral", [1., 1., 0., 0., 0., 0., 0., 0., 0.]),
@@ -78,6 +82,17 @@ pub const EXPRESSIONS: [(&str, [f64; 9]); 7] = [
     ("sleepy", [0.25, 0.25, -0.2, -0.2, -0.3, -0.3, 0.1, 0., 0.]),
     ("wink", [0., 1., -0.2, 0.4, 0., 0., 0.1, 0.3, 0.7]),
 ];
+pub fn ear_pose(id: &str) -> [f64; 2] {
+    match id {
+        "smile" => [0.65; 2],
+        "surprised" => [1.; 2],
+        "angry" => [-0.85; 2],
+        "sad" => [-0.7; 2],
+        "sleepy" => [-0.45; 2],
+        "wink" => [-0.25, 0.6],
+        _ => [0.; 2],
+    }
+}
 pub const MOUTHS: [(&str, [f64; 3]); 6] = [
     ("rest", [0., 0., 0.]),
     ("a", [0.9, 0.2, 0.]),
@@ -112,8 +127,9 @@ pub fn index(id: &str) -> Option<usize> {
         .position(|x| *x == id)
         .filter(|&i| !(SWAY_FRONT..=BLINK).contains(&i))
 }
-pub fn describe(legs: bool) -> Vec<Value> {
+pub fn describe(legs: bool, ears: bool) -> Vec<Value> {
     (0..SWAY_FRONT)
+        .chain(EAR_L..if ears { LEG_L } else { EAR_L })
         .chain(LEG_L..if legs { IDS.len() } else { LEG_L })
         .map(|i| json!({"id":IDS[i],"min":min(i),"max":1,"default":DEFAULT[i]}))
         .collect()

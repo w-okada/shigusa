@@ -1,8 +1,22 @@
 //! One-time fitting for generated artwork without hand-authored guides.
-use crate::avatar::{Avatar, Part, Role::*};
+use crate::avatar::{Avatar, Part, Role::*, Side};
 
 pub(crate) fn fit(a: &mut Avatar, painted_lips: bool) {
     let f = a.landmarks.face_width;
+    // Human portraits can have ears on the crown. Require a matching pair
+    // above the eyes and preserve explicitly rigged creature ears.
+    let [cx, cy] = a.landmarks.head_center;
+    a.cat_ears = [Side::Left, Side::Right].into_iter().all(|side| {
+        a.parts.iter().any(|p| {
+            let r = p.rect;
+            p.role == Ear
+                && p.side == side
+                && p.sway.is_none()
+                && r.h > 0.2 * f
+                && r.y + r.h < cy - 0.12 * f
+                && (r.x + 0.5 * r.w < cx) == (side == Side::Left)
+        })
+    });
     if let Some(index) = a.parts.iter().position(|p| p.role == Torso) {
         let (before, rest) = a.parts.split_at_mut(index);
         let (torso, after) = rest.split_first_mut().unwrap();

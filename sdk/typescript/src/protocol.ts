@@ -31,6 +31,8 @@ export interface Hello {
   canvas: readonly [number, number];
   parts: readonly { id: string; visible: boolean }[];
   params: readonly { id: string; min: number; max: number; default: number }[];
+  /** Resting ear positions by expression, screen left then right. */
+  earPoses?: Readonly<Record<string, readonly [number, number]>>;
   expressions: readonly string[];
   mouthShapes: readonly string[];
   /** Six-step approach and manual leg controls. */
@@ -122,6 +124,9 @@ export function parseEvent(text: string): Hello | WalkEvent | Stats | undefined 
             object(p) && typeof p.id === "string" && typeof p.visible === "boolean") &&
           Array.isArray(msg.params) && msg.params.every(p =>
             object(p) && typeof p.id === "string" && numbers(p, "min", "max", "default")) &&
+          (msg.earPoses === undefined || (object(msg.earPoses) && !Array.isArray(msg.earPoses) &&
+            Object.values(msg.earPoses).every(pair => Array.isArray(pair) && pair.length === 2 &&
+              pair.every(v => Number.isFinite(v) && Math.abs(v) <= 1)))) &&
           Array.isArray(msg.canvas) && msg.canvas.length === 2 && msg.canvas.every(Number.isFinite) &&
           strings(msg.expressions) && strings(msg.mouthShapes) && Number.isFinite(msg.cores) &&
           object(msg.view) && numbers(msg.view, "zoom", "panX", "panY") &&

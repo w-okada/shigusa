@@ -74,7 +74,8 @@ pub fn deform(a: &Avatar, p: &Params) -> Vec<Pose> {
     // On the near side a short sideburn exposes the cheek all the way to
     // the ear. Keep that edge attached as the front of the face turns.
     let near = if sy > 0. { Side::Left } else { Side::Right };
-    let exposed_ear = a.parts.iter().any(|p| p.role == Neck)
+    let exposed_ear = !a.cat_ears
+        && a.parts.iter().any(|p| p.role == Neck)
         && a.parts.iter().any(|p| p.role == Ear && p.side == near)
         && !a
             .parts
@@ -135,6 +136,11 @@ pub fn deform(a: &Avatar, p: &Params) -> Vec<Pose> {
                 };
             let local = angle(
                 sign * match role {
+                    Ear if a.cat_ears => {
+                        let lift = p[EAR_L + side];
+                        let degrees = if lift < 0. { 34. } else { 18. };
+                        lift * degrees + sign * 10. * p[SWAY_EXTRA]
+                    }
                     Arm => p[ARM_L + side] * ARM_SWING,
                     Brow => p[BROW_TILT_L + side] * BROW_ROT,
                     _ => 0.,
@@ -155,6 +161,13 @@ pub fn deform(a: &Avatar, p: &Params) -> Vec<Pose> {
                     let mut q = q0;
                     match role {
                         Torso => q[0] = expand(x),
+                        Ear if a.cat_ears => {
+                            // The root runs diagonally down the hairline. Rotate
+                            // the tip as a unit and leave the buried edge fixed.
+                            let root = [r.x + 0.5 * r.w, r.y + 0.65 * r.h];
+                            let tip = (root[1] - y) / r.h + sign * (root[0] - x) / r.w;
+                            q = blend(q, rot(q, root, local), smooth(-0.15, 0.95, tip));
+                        }
                         Arm => {
                             let swung = rot(q, part.anchor, local);
                             q = if let Some(seam) = part.seam_x {

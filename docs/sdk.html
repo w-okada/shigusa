@@ -410,6 +410,7 @@ export <span class="kw">function</span> attachVideo(avatar: ShigusaClient, publi
           <tr><th scope="row"><code>canvas</code> <code>config</code> <code>view</code> <code>cores</code></th><td data-field="内容">素材の <code>[幅, 高さ]</code>、通知時の映像設定、表示位置と倍率、サーバーの並列度です。出力寸法は各フレームから取得します。</td></tr>
           <tr><th scope="row"><code>expressions</code> <code>mouthShapes</code></th><td data-field="内容">使える表情 ID と口形 ID の文字列配列です。</td></tr>
           <tr><th scope="row"><code>params</code></th><td data-field="内容"><code>{ id, min, max, default }[]</code>。パラメーターの範囲と初期値です。現在の姿勢は含みません。</td></tr>
+          <tr><th scope="row"><code>earPoses</code></th><td data-field="内容">猫耳に対応したキャラクターでのみ取得できます。表情ごとの耳の位置を画面左、画面右の順で返します。たとえば <code>hello.earPoses?.wink</code> は <code>[-0.25, 0.6]</code> です。</td></tr>
           <tr><th scope="row"><code>parts</code> <code>canWalk</code> <code>canWalkInPlace</code></th><td data-field="内容"><code>{ id, visible }[]</code> と歩行の可否。<code>canWalk</code> は前進と脚の操作、<code>canWalkInPlace</code> はその場歩行に対応するかを示します。同梱の「いと」は両方に対応しています。</td></tr>
         </tbody>
       </table>
@@ -434,6 +435,7 @@ avatar.setParam(<span class="string">"mouthOpen"</span>, 0);</code></pre></figur
           <tr id="setExpression" data-api="setExpression" data-label="表情"><th scope="row"><code>setExpression(id)</code></th><td data-field="引数と動作"><code>hello.expressions</code> の ID。<code>"neutral"</code>、<code>"smile"</code>、<code>"wink"</code> など。</td></tr>
           <tr id="setMouthShape" data-api="setMouthShape" data-label="口形・母音"><th scope="row"><code>setMouthShape(id)</code></th><td data-field="引数と動作"><code>hello.mouthShapes</code> の ID。<code>"rest"</code> と母音 <code>"a"</code>、<code>"i"</code>、<code>"u"</code>、<code>"e"</code>、<code>"o"</code>。</td></tr>
           <tr id="setParam" data-api="setParam" data-label="姿勢・視線・口の開き"><th scope="row"><code>setParam(id, value)</code></th><td data-field="引数と動作"><code>hello.params</code> の ID と範囲内の数値。例として <code>headYaw</code> は −1〜1、<code>mouthOpen</code> は 0〜1。呼吸を手動で動かす場合は <code>setMotion({ breath: false })</code> を先に呼びます。</td></tr>
+          <tr><th scope="row">猫耳の操作</th><td data-field="引数と動作"><code>hello.earPoses</code> がある場合、<code>setParam("earL", -1)</code> で画面左の耳を伏せ、<code>setParam("earR", 1)</code> で画面右の耳を立てます。0 は通常の角度です。<code>setExpression</code> で両耳が表情に連動するため、片耳の調整は表情を選んだ後に行います。口形だけを変えても耳の位置は保たれます。<code>setMotion({ sway: false })</code> で髪と耳の揺れ、耳の自動的なピクつきを止められます。</td></tr>
           <tr id="setPart" data-api="setPart" data-label="パーツ表示"><th scope="row"><code>setPart(id, visible)</code></th><td data-field="引数と動作"><code>hello.parts</code> の ID と表示の真偽値。例えば <code>avatar.setPart("hair_back", false)</code> で「いと」の後ろ髪を非表示にします。</td></tr>
           <tr id="walk" data-api="walk Walk" data-label="歩行・前進"><th scope="row"><code>walk(options)</code></th><td data-field="引数と動作"><code>Walk</code> で <code>action</code>、<code>speed</code>（0.5〜1.8）、<code>softness</code>（0〜1）のうち 1 つ以上を指定します。歩行対応時だけ使えます。</td></tr>
           <tr id="reset" data-api="reset" data-label="手動値の初期化"><th scope="row"><code>reset()</code></th><td data-field="引数と動作">手動値と歩行を初期化し、プリセットへの遷移を解除します。映像設定、ビュー、モード、自動動作の設定、パーツ表示は維持されます。</td></tr>

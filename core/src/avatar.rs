@@ -217,6 +217,8 @@ pub struct Avatar {
     pub tuning: Tuning,
     pub parts: Vec<Part>,
     #[serde(skip)]
+    pub cat_ears: bool,
+    #[serde(skip)]
     pub id: String,
 }
 impl Avatar {

@@ -23,13 +23,15 @@ pub struct Session {
 }
 impl Session {
     pub fn new(a: &Avatar) -> Self {
+        let mut animator = Animator::default();
+        animator.select_ears(a.cat_ears);
         Self {
             index: 0,
             settings: Settings {
                 view: View::for_avatar(a),
                 ..Settings::default()
             },
-            animator: Animator::default(),
+            animator,
             visible: a.parts.iter().map(|p| p.visible).collect(),
             fps: 30,
             format: Format::Jpeg,
@@ -78,14 +80,21 @@ impl Session {
             "threads": s.threads, "simd": s.simd, "maxError": s.error,
             "format": self.format, "jpegQuality": self.jpeg_quality
         });
-        json!({
+        let mut hello = json!({
             "type": "hello", "character": a.id, "characters": characters,
-            "canvas": [a.canvas.width,a.canvas.height], "params": describe(a.can_walk()),
+            "canvas": [a.canvas.width,a.canvas.height], "params": describe(a.can_walk(), a.cat_ears),
             "canWalk": a.can_walk(), "canWalkInPlace": a.can_walk_in_place(),
             "expressions": EXPRESSIONS.map(|e|e.0), "mouthShapes": MOUTHS.map(|e|e.0),
             "parts": parts, "config": config, "view": s.view,
             "cores": cores
-        })
+        });
+        if a.cat_ears {
+            hello["earPoses"] = EXPRESSIONS
+                .iter()
+                .map(|(name, _)| (*name, json!(ear_pose(name))))
+                .collect();
+        }
+        hello
     }
     // Some(true) requests a fresh hello. None rejects malformed messages.
     pub fn apply(&mut self, text: &str, cast: &[Avatar]) -> Option<bool> {
@@ -151,7 +160,10 @@ impl Session {
             "expression" => a.preset(id()?, false)?,
             "mouthShape" => a.preset(id()?, true)?,
             "param" => {
-                if index(id()?)? >= LEG_L && !cast[self.index].can_walk() {
+                let i = index(id()?)?;
+                if (i >= LEG_L && !cast[self.index].can_walk())
+                    || (matches!(i, EAR_L | EAR_R) && !cast[self.index].cat_ears)
+                {
                     return None;
                 }
                 a.set(id()?, v["value"].as_f64()?)?
@@ -183,6 +195,7 @@ impl Session {
                 self.visible = avatar.parts.iter().map(|p| p.visible).collect();
                 s.view = View::for_avatar(avatar);
                 a.springs = Springs::default();
+                a.select_ears(avatar.cat_ears);
                 a.walk = crate::walk::Walk::default();
                 a.manual[LEG_L..].fill(0.);
                 return Some(true);
