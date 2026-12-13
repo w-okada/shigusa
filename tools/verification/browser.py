@@ -18,6 +18,10 @@ def run(page, url, out):
     page.wait_for_selector("#metrics strong", timeout=10000)
     assert page.title() == "Shigusa"
     assert page.locator("h1").inner_text() == "Shigusa"
+    page.wait_for_function("$('stream').textContent.includes('JPEG')")
+    assert page.input_value("#format") == "jpeg"
+    assert page.input_value("#jpegQuality") == "85"
+    assert page.is_visible("#screen") and page.is_hidden("#rawScreen")
     page.screenshot(path=out / "viewer.png")
 
     # Verify both sources and the cost gate without submitting a paid request.
@@ -37,7 +41,7 @@ def run(page, url, out):
 
     def capture(name, delay=600):
         page.wait_for_timeout(delay)
-        page.locator("canvas").screenshot(path=out / f"{name}.png")
+        page.locator("canvas:visible").screenshot(path=out / f"{name}.png")
 
     def press(key):
         page.locator(f'button[data-key="{key}"]').click()
@@ -73,7 +77,10 @@ def run(page, url, out):
         page.wait_for_function(f"document.querySelector('canvas').width==={w}")
         capture(f"size{w}", 200)
     page.select_option("#size", "432")
-    page.uncheck("#lz4")
+    page.fill("#jpegQuality", "70")
+    assert page.inner_text("#qualityValue") == "70"
+    page.select_option("#format", "i420")
+    assert page.is_disabled("#jpegQuality")
     page.uncheck("#simd")
     page.fill("#threads", "3")
     page.press("#threads", "Enter")
@@ -84,8 +91,22 @@ def run(page, url, out):
     page.evaluate("ws.close()")
     page.wait_for_function("!ready")
     page.wait_for_function(
-        "ready && displayed>1 && canvas.width===432 && $('stream').textContent.includes('RAW')"
+        "ready && displayed>1 && rawCanvas.width===432 && $('stream').textContent.includes('RAW')"
     )
+    assert page.is_visible("#rawScreen") and page.is_hidden("#screen")
+    capture("raw")
+    page.select_option("#format", "jpeg")
+    page.wait_for_function("$('stream').textContent.includes('JPEG') && canvas.width===432")
+    assert page.is_enabled("#jpegQuality") and page.input_value("#jpegQuality") == "70"
+    assert page.is_visible("#screen") and page.is_hidden("#rawScreen")
+    capture("jpeg")
+    page.evaluate("ws.close()")
+    page.wait_for_function("!ready")
+    page.wait_for_function(
+        "ready && displayed>1 && canvas.width===432 && $('stream').textContent.includes('JPEG')"
+    )
+    assert page.input_value("#jpegQuality") == "70"
+    page.wait_for_timeout(1300)
     print(page.locator("#metrics").inner_text())
     if page.locator("#character option").count() > 1:
         page.select_option("#character", index=1)

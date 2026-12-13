@@ -1,6 +1,14 @@
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Parser, Subcommand};
-use shigusa::{animator::*, avatar::*, deform::deform, i420, params::*, raster::*, server::*};
+use shigusa::{
+    animator::*,
+    avatar::*,
+    deform::deform,
+    frame::{DEFAULT_QUALITY, Encoder, Format},
+    params::*,
+    raster::*,
+    server::*,
+};
 use std::{
     path::{Path, PathBuf},
     time::Instant,
@@ -30,6 +38,10 @@ enum Command {
         project_root: Option<PathBuf>,
     },
     Bench {
+        #[arg(long, value_enum, default_value = "jpeg")]
+        format: Format,
+        #[arg(long, default_value_t = DEFAULT_QUALITY, value_parser = clap::value_parser!(u8).range(1..=100))]
+        jpeg_quality: u8,
         #[arg(long)]
         character: Option<String>,
         #[arg(long, default_value_t = 300)]
@@ -96,7 +108,17 @@ fn select(cast: &[Avatar], id: Option<String>) -> Result<&Avatar> {
 fn height_for(a: &Avatar, w: usize) -> usize {
     size((w as f64 * a.canvas.height as f64 / a.canvas.width as f64).round() as usize)
 }
-fn bench(a: &Avatar, s: Settings, frames: usize, fps: Option<usize>, spin: bool) {
+fn bench(
+    a: &Avatar,
+    s: Settings,
+    frames: usize,
+    fps: Option<usize>,
+    spin: bool,
+    format: Format,
+    quality: u8,
+) -> Result<()> {
+    let mut encoder = Encoder::new()?;
+    let mut bytes = 0u64;
     let mut m = Animator::default();
     m.mode = Mode::Demo;
     m.auto_blink = false;
@@ -108,7 +130,9 @@ fn bench(a: &Avatar, s: Settings, frames: usize, fps: Option<usize>, spin: bool)
         let t1 = Instant::now();
         let rgba = render(a, &poses, &[], s);
         let t2 = Instant::now();
-        let _data = std::hint::black_box(i420::convert(&rgba, s.width, s.height));
+        bytes += encoder
+            .encode(&rgba, s.width, s.height, format, quality)?
+            .len() as u64;
         for (sum, t) in sums.iter_mut().zip([t1 - start, t2 - t1, t2.elapsed()]) {
             *sum += t.as_secs_f64() * 1000. / frames as f64
         }
@@ -117,7 +141,7 @@ fn bench(a: &Avatar, s: Settings, frames: usize, fps: Option<usize>, spin: bool)
         }
     }
     println!(
-        "{}x{} {} {} {} {:.4} {:.4} {:.4} {:.4}",
+        "{}x{} {} {} {} {:.4} {:.4} {:.4} {:.4} {:.0}",
         s.width,
         s.height,
         s.threads,
@@ -126,8 +150,10 @@ fn bench(a: &Avatar, s: Settings, frames: usize, fps: Option<usize>, spin: bool)
         sums[0],
         sums[1],
         sums[2],
-        sums.iter().sum::<f64>()
+        sums.iter().sum::<f64>(),
+        bytes as f64 / frames as f64
     );
+    Ok(())
 }
 fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -201,6 +227,8 @@ fn main() -> Result<()> {
             save(&out, width, height, &frame)?;
         }
         Command::Bench {
+            format,
+            jpeg_quality,
             character,
             frames,
             width,
@@ -216,7 +244,7 @@ fn main() -> Result<()> {
                 "frames and fps must be positive"
             );
             let a = select(&cast, character)?;
-            println!("size threads error fps deformMs rasterMs i420Ms totalMs");
+            println!("size threads error fps deformMs rasterMs encodeMs totalMs bytesPerFrame");
             let widths = width.map_or(vec![432, 648, 864, 1296], |w| vec![size(w)]);
             let counts = threads.map_or(vec![1, 2, 4, 8], |t| vec![t.clamp(1, 32)]);
             for width in widths {
@@ -231,7 +259,7 @@ fn main() -> Result<()> {
                         view: View::for_avatar(a),
                         ..Settings::default()
                     };
-                    bench(a, settings, frames, fps, spin);
+                    bench(a, settings, frames, fps, spin, format, jpeg_quality)?;
                 }
             }
         }

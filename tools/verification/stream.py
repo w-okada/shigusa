@@ -1,15 +1,16 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["websockets>=14", "lz4"]
+# dependencies = ["websockets>=14", "pillow"]
 # ///
 """Round-trip AVF1 and exercise controls against a running server."""
 
+import io
 import json
 import struct
 import sys
 import time
 
-import lz4.block
+from PIL import Image
 from websockets.sync.client import connect
 
 
@@ -23,25 +24,37 @@ def receive(ws, kind):
                 return value
         else:
             magic, flag, w, h, n = struct.unpack_from("<4sB3xHHI", packet)
-            assert magic == b"AVF1" and n == w * h * 3 // 2
-            body = packet[16:]
-            if flag:
-                body = lz4.block.decompress(body, uncompressed_size=n)
-            assert len(body) == n
+            assert magic == b"AVF1" and n == len(packet) - 16
+            assert flag in (0, 2) and not (w % 2 or h % 2)
+            if flag == 0:
+                assert n == w * h * 3 // 2
             if (w, h, flag) == kind:
+                body = packet[16:]
+                if flag == 2:
+                    with Image.open(io.BytesIO(body)) as image:
+                        assert image.format == "JPEG" and image.size == (w, h)
+                        image.load()
                 return body
         if time.monotonic() > end:
             raise TimeoutError(kind)
 
 
 def run(url):
+    with connect(url + "?format=i420", max_size=None, close_timeout=1) as bot:
+        assert receive(bot, "hello")["config"]["format"] == "i420"
+        first_packet = bot.recv(timeout=5)
+        assert first_packet[:5] == b"AVF1\x00"
+        assert len(first_packet) == 16 + 648 * 864 * 3 // 2
+
     with (
         connect(url, max_size=None, close_timeout=1) as a,
         connect(url, max_size=None, close_timeout=1) as b,
     ):
         first = receive(a, "hello")
         assert len(first["params"]) == 19 and first == receive(b, "hello")
-        receive(a, (648, 864, 1))
+        assert first["config"]["format"] == "jpeg"
+        assert first["config"]["jpegQuality"] == 85
+        receive(a, (648, 864, 2))
         for broken in [
             "{",
             '{"type":"unknown"}',
@@ -55,7 +68,7 @@ def run(url):
                 "height": 333,
                 "fps": 999,
                 "threads": 2,
-                "compression": "none",
+                "format": "i420",
                 "maxError": -1,
                 "simd": False,
             },
@@ -78,17 +91,27 @@ def run(url):
             "height": 332,
             "fps": 120,
             "threads": 2,
-            "compression": "none",
+            "format": "i420",
+            "jpegQuality": 85,
             "maxError": 0,
             "simd": False,
         }
         raw = receive(a, (500, 332, 0))
-        a.send('{"type":"config","compression":"lz4","fps":30,"simd":true,"threads":3}')
-        assert raw == receive(a, (500, 332, 1))
-        receive(b, (648, 864, 1))
+        a.send('{"type":"config","format":"jpeg","jpegQuality":35,"fps":30,"simd":true,"threads":3}')
+        low = receive(a, (500, 332, 2))
+        a.send('{"type":"config","jpegQuality":95}')
+        # Character hello is ordered after the quality change.
+        a.send(json.dumps({"type": "character", "id": second["character"]}))
+        assert receive(a, "hello")["config"]["jpegQuality"] == 95
+        high = receive(a, (500, 332, 2))
+        assert len(low) < len(high) < len(raw)
+        a.send('{"type":"config","format":"i420"}')
+        assert raw == receive(a, (500, 332, 0))
+        receive(b, (648, 864, 2))
         stats = receive(a, "stats")
+        assert stats["encodeMs"] > 0
         assert stats["fps"] > 0 and stats["bytesPerFrame"] > 16
-        print("AVF1, all controls, session isolation and stats OK")
+        print("AVF1 JPEG quality, raw I420, controls, session isolation and stats OK")
 
 
 if __name__ == "__main__":

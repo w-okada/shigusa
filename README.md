@@ -1,6 +1,6 @@
 # Shigusa
 
-Shigusa は、一枚絵や文章から 2D アバターを作り、ブラウザで動かせる配信システムです。サーバーが CPU で描画した映像を I420 形式で WebSocket に送り、ブラウザが WebGL で表示します。
+Shigusa は、一枚絵や文章から 2D アバターを作り、ブラウザで動かせる配信システムです。サーバーが CPU で描画した映像を WebSocket で配信します。ブラウザの初期設定は JPEG（品質 85）です。映像処理用に非圧縮の I420 RAW も選べます。
 
 | ディレクトリ | 内容 |
 | --- | --- |
@@ -12,7 +12,7 @@ Shigusa は、一枚絵や文章から 2D アバターを作り、ブラウザ�
 
 ## まず動かす
 
-Rust 1.96 で確認しました。同梱のキャラクターを動かすだけなら Python と API キーは不要です。
+Rust 1.96 で確認しました。ビルドには libjpeg-turbo のコンパイル用に CMake と C コンパイラーが必要です。x86 / x86-64 ではビルド前に NASM をインストールすると JPEG の SIMD 最適化が有効になります。同梱のキャラクターを動かすだけなら Python と API キーは不要です。
 
 ```sh
 cd server
@@ -27,6 +27,33 @@ cargo run --release --locked -- serve
 - 「その場歩行」は停止するまで続きます。「前進（6歩）」を押すと、少し引いた画角から手前まで歩き、自動で止まります。再度押すと最初から再生します。速さは 0.5〜1.8 倍です。
 - 歩き方は「標準」と「しなやか」の間をスライダーで調節できます。両端のボタンで切り替えることもできます。画面の初期値は「しなやか」です。足を中心に寄せ、腕振りと上体の揺れを抑えます。前後の歩幅は次の「前進」から変わり、それ以外は歩行中にも調節できます。
 - 「停止」は現在の奥行きで歩行を止め、手動で設定した脚の姿勢に戻します。「立ち位置を戻す」は脚の設定も初期化し、手前の立ち姿に戻します。
+
+### 配信形式と JPEG 品質
+
+「配信設定」の「転送形式」で、接続ごとに JPEG と I420 RAW を切り替えられます。JPEG は品質を 1〜100 で調整できます。値を下げると通常は転送量が減ります。映像下の「フレーム容量」と「受信帯域」で効果を確認できます。JPEG は Canvas 2D、I420 RAW は WebGL で表示します。
+
+外部クライアントは `ws://localhost:8090/ws` に接続します。最初のバイナリメッセージから I420 RAW を受け取るには、ボット側で `ws://localhost:8090/ws?format=i420` を指定します。接続時の `hello.config` に `format` と `jpegQuality` が入ります。接続後も以下のいずれかをテキストメッセージとして送信して切り替えられます。
+
+```json
+{"type":"config","format":"jpeg","jpegQuality":85}
+```
+
+```json
+{"type":"config","format":"i420"}
+```
+
+各バイナリメッセージは、[AVF1 ヘッダー](server/src/frame.rs)（16 バイト、数値はリトルエンディアン）と 1 フレームのデータです。切り替え直後は前の形式のフレームが届く場合があるため、各フレームの形式を確認します。
+
+| バイト位置 | 内容 |
+| --- | --- |
+| 0〜3 | ASCII `AVF1` |
+| 4 | `0` は I420 RAW、`2` は JPEG。旧形式の `1` は廃止 |
+| 5〜7 | 予約領域（0） |
+| 8〜9、10〜11 | 幅、高さ（各 16 ビット） |
+| 12〜15 | ヘッダーを除くデータのバイト数（32 ビット） |
+| 16 以降 | I420 は Y・U・V 平面の順で幅 × 高さ × 3/2 バイト。JPEG は単独でデコード可能な JPEG 画像 |
+
+旧クライアントの `compression: "none"` または `"raw"` も I420 RAW の指定として受け付けます。`format` とは併用できません。旧圧縮形式を使っていたクライアントは新しい形式に移行してください。統計メッセージの `encodeMs` は形式変換とヘッダーを含むフレーム作成の平均時間です。
 
 ### 別の端末から開く
 
@@ -59,7 +86,8 @@ systemctl --user status shigusa.service
 
 ```sh
 cargo run --release -- snapshot --width 648 --out pose.png headYaw=0.6 mouthOpen=0.5
-cargo run --release -- bench --width 432 --threads 1 --frames 300
+cargo run --release -- bench --width 648 --threads 1 --frames 300 --format jpeg --jpeg-quality 85
+cargo run --release -- bench --width 648 --threads 1 --frames 300 --format i420
 cargo run --release -- bench --width 864 --threads 1 --fps 30 --max-error 0
 cargo run --release --example fixture
 ```

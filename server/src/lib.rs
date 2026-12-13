@@ -2,6 +2,7 @@ pub mod animator;
 pub mod avatar;
 mod constants;
 pub mod deform;
+pub mod frame;
 mod generation;
 pub mod i420;
 pub mod params;

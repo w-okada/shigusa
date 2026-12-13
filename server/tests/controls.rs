@@ -1,5 +1,5 @@
 mod common;
-use shigusa::{animator::Mode, params::DEFAULT, server::Session};
+use shigusa::{animator::Mode, frame::Format, params::DEFAULT, server::Session};
 #[test]
 fn protocol() {
     let (mut a, path) = common::fixture();
@@ -9,7 +9,13 @@ fn protocol() {
     b.id = "second".into();
     let cast = [a, b];
     let mut s = Session::new(&cast[0]);
+    assert_eq!((s.format, s.jpeg_quality), (Format::Jpeg, 85));
     for t in [
+        r#"{"type":"config","fps":5,"format":"bad"}"#,
+        r#"{"type":"config","format":"i420","jpegQuality":false}"#,
+        r#"{"type":"config","jpegQuality":0.5}"#,
+        r#"{"type":"config","compression":"unknown"}"#,
+        r#"{"type":"config","compression":"none","format":"jpeg"}"#,
         "{",
         "null",
         r#"{"type":"bad"}"#,
@@ -20,8 +26,18 @@ fn protocol() {
     ] {
         assert!(s.apply(t, &cast).is_none())
     }
+    assert_eq!((s.format, s.jpeg_quality, s.fps), (Format::Jpeg, 85, 30));
+    s.apply(r#"{"type":"config","compression":"none"}"#, &cast)
+        .unwrap();
+    assert_eq!(s.format, Format::I420);
+    s.apply(
+        r#"{"type":"config","format":"jpeg","jpegQuality":0}"#,
+        &cast,
+    )
+    .unwrap();
+    assert_eq!((s.format, s.jpeg_quality), (Format::Jpeg, 1));
     for t in [
-        r#"{"type":"config","width":501,"height":333,"fps":1000,"threads":0,"maxError":-5,"simd":false,"compression":"raw"}"#,
+        r#"{"type":"config","width":501,"height":333,"fps":1000,"threads":0,"maxError":-5,"simd":false,"format":"i420","jpegQuality":150}"#,
         r#"{"type":"mode","value":"manual"}"#,
         r#"{"type":"pointer","x":-4,"y":77}"#,
         r#"{"type":"expression","id":"wink"}"#,
@@ -43,7 +59,8 @@ fn protocol() {
         ),
         (500, 332, 120, 1, 0.)
     );
-    assert!(!s.settings.simd && !s.compressed && !s.visible[0]);
+    assert!(!s.settings.simd && !s.visible[0]);
+    assert_eq!((s.format, s.jpeg_quality), (Format::I420, 100));
     let v = s.settings.view;
     assert_eq!((v.zoom, v.pan_x, v.pan_y), (4., -2., 2.));
     assert_eq!(s.animator.pointer, [-1., 1.]);

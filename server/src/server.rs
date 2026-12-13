@@ -1,13 +1,21 @@
-use crate::{animator::*, avatar::Avatar, deform::deform, i420, params::*, raster::*};
+use crate::{
+    animator::*,
+    avatar::Avatar,
+    deform::deform,
+    frame::{DEFAULT_QUALITY, Encoder, Format},
+    params::*,
+    raster::*,
+};
 use axum::{
     Router,
     extract::{
-        State, WebSocketUpgrade,
+        Query, State, WebSocketUpgrade,
         ws::{Message, WebSocket},
     },
     response::{Html, IntoResponse},
     routing::get,
 };
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     net::{SocketAddr, UdpSocket},
@@ -28,7 +36,8 @@ pub struct Session {
     pub animator: Animator,
     pub visible: Vec<bool>,
     pub fps: usize,
-    pub compressed: bool,
+    pub format: Format,
+    pub jpeg_quality: u8,
 }
 impl Session {
     pub fn new(a: &Avatar) -> Self {
@@ -41,7 +50,8 @@ impl Session {
             animator: Animator::default(),
             visible: a.parts.iter().map(|p| p.visible).collect(),
             fps: 30,
-            compressed: true,
+            format: Format::Jpeg,
+            jpeg_quality: DEFAULT_QUALITY,
         }
     }
     fn hello(&self, cast: &[Avatar]) -> Message {
@@ -60,7 +70,7 @@ impl Session {
         let config = json!({
             "width": s.width, "height": s.height, "fps": self.fps,
             "threads": s.threads, "simd": s.simd, "maxError": s.error,
-            "compression": if self.compressed { "lz4" } else { "none" }
+            "format": self.format, "jpegQuality": self.jpeg_quality
         });
         let message = json!({
             "type": "hello", "character": a.id, "characters": characters,
@@ -91,10 +101,20 @@ impl Session {
                     error: num("maxError", s.error as f64)?.clamp(0., 4.) as f32,
                     ..*s
                 };
+                let format = match (obj.get("format"), obj.get("compression")) {
+                    (None, None) => self.format,
+                    (Some(value), None) => Format::deserialize(value).ok()?,
+                    // Keep the old uncompressed client request working.
+                    (None, Some(value)) if value == "none" || value == "raw" => Format::I420,
+                    _ => return None,
+                };
+                let quality = match obj.get("jpegQuality") {
+                    Some(value) => value.as_i64()?.clamp(1, 100) as u8,
+                    None => self.jpeg_quality,
+                };
                 self.fps = num("fps", self.fps as f64)?.clamp(1., 120.) as usize;
-                if let Some(c) = obj.get("compression") {
-                    self.compressed = c == "lz4"
-                }
+                self.format = format;
+                self.jpeg_quality = quality;
                 *s = next;
             }
             "view" => {
@@ -198,14 +218,23 @@ fn cpu() -> Option<f64> {
 fn cpu() -> Option<f64> {
     None
 }
-fn stream(cast: Cast, mut rx: mpsc::Receiver<String>, tx: mpsc::Sender<Message>) {
-    let mut session = Session::new(&cast.read().unwrap()[0]);
+fn stream(
+    cast: Cast,
+    format: Format,
+    mut rx: mpsc::Receiver<String>,
+    tx: mpsc::Sender<Message>,
+) -> turbojpeg::Result<()> {
+    let mut encoder = Encoder::new()?;
+    let mut session = Session {
+        format,
+        ..Session::new(&cast.read().unwrap()[0])
+    };
     let mut announced = 0;
     let mut hello = true;
     let mut last_walk = "stop";
     let mut deadline = Instant::now();
     let (mut prev, mut start, mut usage) = (deadline, deadline, cpu());
-    let (mut n, mut dropped, mut sums) = (0., 0u64, [0.; 5]);
+    let (mut n, mut dropped, mut sums) = (0., 0u64, [0.; 4]);
     while !tx.is_closed() {
         let cast = cast.read().unwrap();
         hello |= announced != cast.len();
@@ -241,31 +270,35 @@ fn stream(cast: Cast, mut rx: mpsc::Receiver<String>, tx: mpsc::Sender<Message>)
         let rgba = render(a, &poses, &session.visible, s);
         drop(cast);
         let t2 = Instant::now();
-        let yuv = i420::convert(&rgba, s.width, s.height);
+        let frame = encoder.encode(
+            &rgba,
+            s.width,
+            s.height,
+            session.format,
+            session.jpeg_quality,
+        )?;
         let t3 = Instant::now();
-        let frame = i420::pack(&yuv, s.width, s.height, session.compressed);
-        let t4 = Instant::now();
-        for (sum, time) in sums.iter_mut().zip([t1 - now, t2 - t1, t3 - t2, t4 - t3]) {
+        for (sum, time) in sums.iter_mut().zip([t1 - now, t2 - t1, t3 - t2]) {
             *sum += time.as_secs_f64() * 1000.
         }
-        sums[4] += frame.len() as f64;
+        sums[3] += frame.len() as f64;
         n += 1.;
         if hello || tx.try_send(Message::Binary(frame)).is_err() {
             dropped += 1
         }
-        let elapsed = (t4 - start).as_secs_f64();
+        let elapsed = (t3 - start).as_secs_f64();
         if elapsed >= 1. {
             let next = cpu();
             let percent = usage.zip(next).map(|(a, b)| (b - a) * 100. / elapsed);
             let stats = json!({
                 "type": "stats", "fps": n / elapsed, "dropped": dropped,
                 "deformMs": sums[0] / n, "rasterMs": sums[1] / n,
-                "i420Ms": sums[2] / n, "packMs": sums[3] / n,
-                "bytesPerFrame": sums[4] / n, "processCpuPercent": percent,
+                "encodeMs": sums[2] / n, "format": session.format, "jpegQuality": session.jpeg_quality,
+                "bytesPerFrame": sums[3] / n, "processCpuPercent": percent,
                 "width": s.width, "height": s.height
             });
             if tx.try_send(Message::Text(stats.to_string())).is_ok() {
-                start = t4;
+                start = t3;
                 usage = next;
                 n = 0.;
                 sums.fill(0.);
@@ -274,13 +307,18 @@ fn stream(cast: Cast, mut rx: mpsc::Receiver<String>, tx: mpsc::Sender<Message>)
         }
         pace(&mut deadline, session.fps, false);
     }
+    Ok(())
 }
-async fn socket(mut ws: WebSocket, cast: Cast) {
+async fn socket(mut ws: WebSocket, cast: Cast, format: Format) {
     let (controls, rx) = mpsc::channel(256);
     let (tx, mut frames) = mpsc::channel(2);
     if thread::Builder::new()
         .name("shigusa-render".into())
-        .spawn(move || stream(cast, rx, tx))
+        .spawn(move || {
+            if let Err(err) = stream(cast, format, rx, tx) {
+                eprintln!("frame encoding failed: {err}");
+            }
+        })
         .is_err()
     {
         return;
@@ -299,8 +337,18 @@ async fn socket(mut ws: WebSocket, cast: Cast) {
         }
     }
 }
-async fn upgrade(ws: WebSocketUpgrade, State(cast): State<Cast>) -> impl IntoResponse {
-    ws.on_upgrade(|socket_| socket(socket_, cast))
+#[derive(Deserialize)]
+struct StreamQuery {
+    format: Option<Format>,
+}
+
+async fn upgrade(
+    ws: WebSocketUpgrade,
+    State(cast): State<Cast>,
+    Query(query): Query<StreamQuery>,
+) -> impl IntoResponse {
+    // A raw consumer must be able to use the very first binary message.
+    ws.on_upgrade(move |ws| socket(ws, cast, query.format.unwrap_or(Format::Jpeg)))
 }
 fn viewer_addresses(bound: SocketAddr) -> Vec<SocketAddr> {
     if !bound.ip().is_unspecified() {

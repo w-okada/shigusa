@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JPEG と I420 の使い分け | Shigusa 設計メモ</title>
+<style>
+:root {
+  --ink:#172f36; --muted:#4c6268; --line:#d6e0df; --green:#006c60;
+  --pale:#e7f5f0; --blue:#235f9a; --paper:#fcfdfb;
+  --mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+}
+* { box-sizing:border-box }
+html { scroll-padding-top:24px }
+body {
+  margin:0; background:var(--paper); color:var(--ink);
+  font:16px/1.9 system-ui,"Hiragino Sans","Noto Sans CJK JP",Meiryo,sans-serif;
+  overflow-wrap:anywhere; line-break:strict;
+}
+a { color:var(--green); text-underline-offset:.22em }
+a:hover { text-decoration-thickness:2px }
+header { border-bottom:1px solid var(--line) }
+.bar,.layout { max-width:1192px; padding:0 36px; margin:auto }
+.bar { height:68px; display:flex; align-items:center; gap:12px }
+.bar svg { color:var(--green) }
+.bar b { font-size:21px; letter-spacing:-.03em }
+.bar span { border-left:1px solid var(--line); padding-left:16px; margin-left:6px; font-size:14px; color:var(--muted) }
+.layout { display:grid; grid-template-columns:208px minmax(0,1fr); gap:64px; margin-top:48px }
+nav { align-self:start; position:sticky; top:32px; font-size:14px }
+nav strong { display:block; padding:0 14px 12px; letter-spacing:.12em; color:var(--muted) }
+nav a { display:flex; gap:12px; align-items:baseline; padding:9px 12px; text-decoration:none; color:var(--muted); border-left:2px solid var(--line) }
+nav a span,.num { font:600 13px var(--mono); color:var(--green) }
+nav a:hover,nav a[aria-current] { background:var(--pale); border-color:var(--green); color:var(--green) }
+main { min-width:0 }
+h1,h2,h3 { line-height:1.45; text-wrap:pretty; margin:0 }
+h1 { font-size:clamp(27px,4.2vw,43px); letter-spacing:-.035em }
+h2 { font-size:clamp(21px,3vw,27px); display:flex; align-items:baseline; gap:14px; margin-bottom:20px }
+h3 { font-size:19px; margin:32px 0 12px }
+.num { font-size:16px; flex:none }
+.kicker { color:var(--green); font:600 13px/1.5 var(--mono); letter-spacing:.09em; margin:0 0 10px }
+p { margin:12px 0 }
+.lead { margin:16px 0; font-size:18px; line-height:1.85 }
+.lead b { color:var(--green) }
+section { border-top:1px solid var(--line); margin:42px 0; padding-top:32px }
+section:first-of-type { margin-top:30px }
+ul,ol { padding-left:1.5em }
+li { margin:6px 0 }
+li::marker { color:var(--green); font-weight:bold }
+figure { margin:18px 0 }
+figcaption,.note,.source { color:var(--muted); font-size:14px; line-height:1.75 }
+figcaption { margin-top:10px }
+.diagram { background:#f3f7f5; border:1px solid var(--line); border-radius:12px; padding:14px }
+.diagram svg { width:100%; display:block; font-size:15px; fill:var(--ink) }
+.diagram .box { fill:white; stroke:#b0c3bf }
+.diagram .key { fill:var(--green) }
+.diagram .sub { font-size:13px; fill:var(--muted) }
+.diagram .label { font-weight:650 }
+.routes { display:none }
+table { width:100%; border-collapse:collapse; font-size:15px; line-height:1.65; margin:18px 0 12px }
+th,td { text-align:left; vertical-align:top; padding:12px; border-bottom:1px solid var(--line) }
+thead th { color:var(--muted); font-size:14px; background:#edf2f1 }
+tbody th { font-weight:600 }
+th small { font-weight:400;  display:block; font-size:13px; color:var(--muted) }
+.speed { font-variant-numeric:tabular-nums; white-space:nowrap; text-align:right }
+.bargraph { display:block; height:6px; border-radius:3px; width:var(--width); background:var(--color,#819599); margin-top:6px }
+aside { background:var(--pale); padding:16px 20px; border-left:3px solid var(--green); margin:22px 0 }
+aside strong { color:var(--green) }
+code { font: .91em/1.6 var(--mono); background:#e9efee; padding:2px 5px; border-radius:4px }
+pre { padding:20px 24px; margin:16px 0; background:#142b31; color:#edf6f5; border-radius:10px; line-height:1.6; overflow:auto }
+pre code { background:none; padding:0; font-size:14px }
+pre .comment { color:#adbfbe }
+pre .string { color:#9de5c7 }
+pre .keyword { color:#ffc990 }
+.flow { display:flex; align-items:stretch; gap:12px; margin:18px 0; font-size:14px; text-align:center; line-height:1.65 }
+.flow div { flex:1; display:grid; align-content:center; border:1px solid var(--line); border-radius:8px; padding:14px 10px; background:white }
+.flow div.focus { color:var(--green); background:var(--pale); border-color:#b8d7ce }
+.flow span { align-self:center; color:var(--green); font-size:19px }
+.flow small { font-size:13px }
+.queue { display:grid; grid-template-columns:auto 1fr; gap:12px 20px; align-items:center; font-size:14px; margin:16px 0 }
+.queue div { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; text-align:center }
+.queue b,.queue s { font:600 14px/2.7 var(--mono); border-radius:6px }
+.queue b { background:var(--pale); color:var(--green) }
+.queue s { color:#8b4435; background:#f7ebe7 }
+.steps { list-style:none; padding:0; counter-reset:phase }
+.steps li { counter-increment:phase; display:flex; align-items:baseline; gap:20px; margin:0; padding:10px 0; border-bottom:1px solid var(--line) }
+.steps li::before { content:"Phase " counter(phase); color:var(--green); font:600 14px var(--mono); white-space:nowrap }
+footer { margin:48px 0; text-align:right; font-size:14px }
+@media(max-width:960px) {
+  .layout { display:block; margin-top:24px }
+  nav { position:static; display:flex; flex-wrap:wrap; gap:0 16px; margin-bottom:28px }
+  nav strong { display:none }
+  nav a { border:none; padding:4px 0; gap:6px }
+  nav a[aria-current] { background:none }
+}
+@media(max-width:720px) {
+  .bar,.layout { padding:0 18px }
+  .bar { height:56px }
+  .layout { margin-top:14px }
+  body { font-size:15px }
+  nav { display:grid; grid-template-columns:1fr 1fr; font-size:13px; gap:0 6px; margin-bottom:22px }
+  .lead { font-size:16px }
+  section { margin:32px 0; padding-top:24px }
+  section:first-of-type { margin-top:24px }
+  h2 { gap:10px }
+  .diagram { display:none }
+  .routes { display:block; margin:0 }
+  .routes dt { font-weight:700; color:var(--green); font-size:14px }
+  .routes dd { margin:3px 0 14px }
+  table,thead th { font-size:13px }
+  th,td { padding:9px 5px }
+  .comparison td:last-child { width:34% }
+  .comparison th:first-child { width:32% }
+  .comparison .speed { white-space:normal }
+  .methods td:nth-child(2) { white-space:nowrap }
+  .methods th { width:30% }
+  pre { padding:14px }
+  pre code { font-size:13px }
+  .flow { flex-direction:column; gap:4px }
+  .flow div { padding:10px }
+  .flow span { transform:rotate(90deg); line-height:1 }
+  .queue { gap:8px }
+  .queue b,.queue s { font-size:12px }
+  .steps li { gap:12px }
+  aside { padding:12px 14px }
+}
+@media print {
+  @page { margin:16mm }
+  body { font-size:10pt; background:white }
+  .layout { display:block; padding:0; margin-top:18px }
+  nav,footer,.routes { display:none }
+  .diagram { display:block }
+  .flow { flex-direction:row }
+  .flow span { transform:none }
+  h1,h2,h3 { break-after:avoid }
+  pre,figure,tr,aside,.flow,.queue { break-inside:avoid }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere }
+  * { print-color-adjust:exact }
+}
+</style>
+</head>
+<body id="top">
+<header>
+  <div class="bar">
+    <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+      <path d="M3 11V7Q3 3 7 3H11 M21 3H25Q29 3 29 7V11 M29 21V25Q29 29 25 29H21 M11 29H7Q3 29 3 25V21 M11 12V14 M21 12V14 M11 20Q16 25 21 20"/>
+    </svg>
+    <b>Shigusa</b><span>設計メモ</span>
+  </div>
+</header>
+<div class="layout">
+<nav aria-label="目次">
+  <strong>目次</strong>
+  <a href="#architecture"><span>01</span>推奨構成</a>
+  <a href="#formats"><span>02</span>LZ4 の必要性</a>
+  <a href="#livekit"><span>03</span>LiveKit 連携</a>
+  <a href="#improvements"><span>04</span>同期と遅延対策</a>
+  <a href="#rust"><span>05</span>Rust からの配信</a>
+  <a href="#plan"><span>06</span>実装の順序</a>
+</nav>
+<main>
+  <p class="kicker">WebRTC × LiveKit　/　設計案</p>
+  <h1>JPEG と I420 の使い分け</h1>
+  <p class="lead">ブラウザのプレビューには <b>JPEG（品質85）</b>、同一ホストで動く TypeScript 製 AI ボットには <b>I420 RAW</b> を使う。この構成では LZ4 の廃止を推奨する。</p>
+  <p class="note">実装状況　JPEG と I420 RAW の切り替え、LZ4 の廃止まで対応済み。ボット用の接続先は <code>/ws?format=i420</code>。<a href="../README.md">配信仕様</a>を参照。AVF2 や LiveKit 連携は今後の提案。</p>
+
+  <section id="architecture">
+    <h2><span class="num">01</span>推奨構成</h2>
+    <p>Shigusa がアバターを描画し、AI ボットが表情と発話を制御する。ボット内の LiveKit Node SDK が映像と音声を WebRTC で配信する。</p>
+    <figure>
+      <div class="diagram">
+        <svg viewBox="0 0 804 312" role="img" aria-labelledby="arch-title arch-desc">
+          <title id="arch-title">プレビューと LiveKit 配信の経路</title>
+          <desc id="arch-desc">AI ボットが Shigusa を制御する。Shigusa はブラウザに JPEG を送る。ボット内の LiveKit Node SDK は Shigusa の I420 映像とボットの PCM 音声を受け取り、LiveKit Server 経由でユーザーに届ける。</desc>
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path fill="#006c60" d="M0 0L10 5L0 10Z"/></marker>
+            <marker id="preview" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path fill="#235f9a" d="M0 0L10 5L0 10Z"/></marker>
+          </defs>
+          <rect x="5" y="5" width="480" height="302" rx="12" fill="#e5f0eb" stroke="#a1beb5" stroke-dasharray="5 5"/>
+          <text x="23" y="32" class="sub">同一ホスト</text>
+          <rect class="key" x="260" y="42" width="198" height="68" rx="8"/>
+          <rect class="box" x="27" y="176" width="431" height="110" rx="8"/>
+          <rect x="267" y="200" width="175" height="62" rx="6" fill="#e7f5f0" stroke="#8ebab0"/>
+          <rect class="box" x="600" y="42" width="195" height="68" rx="8"/>
+          <rect class="box" x="600" y="150" width="195" height="60" rx="8"/>
+          <rect class="box" x="600" y="260" width="195" height="44" rx="8"/>
+          <g text-anchor="middle">
+            <text class="label" x="359" y="70" fill="white">Shigusa</text>
+            <text x="359" y="93" fill="#d4f3e7" font-size="13">Rust レンダラー</text>
+            <text class="label" x="97" y="226">AI ボット</text>
+            <text class="sub" x="97" y="247">TypeScript</text>
+            <text class="label" x="354" y="226">LiveKit Node SDK</text>
+            <text class="sub" x="354" y="248">映像・音声を配信</text>
+            <text class="label" x="697" y="70">ブラウザ</text>
+            <text class="sub" x="697" y="93">プレビュー</text>
+            <text class="label" x="697" y="176">LiveKit Server</text>
+            <text class="sub" x="697" y="196">SFU</text>
+            <text class="label" x="697" y="288">視聴者</text>
+            <text x="166" y="64" fill="#006c60">表情・口形・動作</text>
+            <text x="527" y="65" fill="#235f9a">JPEG</text>
+            <text x="527" y="96" font-size="13" fill="#235f9a">WebSocket</text>
+            <text x="205" y="219" fill="#006c60">音声 PCM</text>
+            <text x="526" y="168" fill="#006c60">WebRTC</text>
+          </g>
+          <text x="369" y="148" fill="#006c60">I420 RAW</text>
+          <text x="710" y="240" fill="#006c60">WebRTC</text>
+          <g fill="none" stroke="#006c60" stroke-width="2" marker-end="url(#arrow)">
+            <path d="M97 176V76H258"/>
+            <path d="M359 110V198"/>
+            <path d="M149 231H265"/>
+            <path d="M442 231H502V180H598"/>
+            <path d="M697 210V258"/>
+          </g>
+          <path d="M458 76H598" stroke="#235f9a" stroke-width="2" marker-end="url(#preview)"/>
+        </svg>
+      </div>
+      <dl class="routes">
+        <dt>操作</dt><dd>AI ボット → 表情・口形・動作 → Shigusa</dd>
+        <dt>プレビュー</dt><dd>Shigusa → JPEG / WebSocket → ブラウザ</dd>
+        <dt>同一ホスト内の映像と音声</dt><dd>Shigusa の I420 映像とボットの PCM 音声を、ボット内の LiveKit Node SDK に渡す。</dd>
+        <dt>WebRTC 配信</dt><dd>LiveKit Node SDK → LiveKit Server → 視聴者</dd>
+      </dl>
+      <figcaption>JPEG はプレビュー専用。ボットには圧縮前の映像を渡し、WebRTC 用のエンコードは LiveKit SDK に任せる。</figcaption>
+    </figure>
+  </section>
+
+  <section id="formats">
+    <h2><span class="num">02</span>LZ4 を残す必要はあるか</h2>
+    <p>同じホスト内のボットに映像を渡す場合、I420 RAW の転送量は 1 セッションあたり約 25 MB/s。まずは圧縮を省いた構成で CPU 使用率と遅延を測る。</p>
+    <figure>
+      <table class="comparison" aria-label="648×864、毎秒30フレームのデータ量">
+        <thead><tr><th>転送形式</th><th class="speed">転送量</th><th>ボット側の処理</th></tr></thead>
+        <tbody>
+          <tr><th>JPEG Q85<small>プレビュー用</small></th><td class="speed">22.2 Mbps<span class="bargraph" style="--width:11%;--color:var(--blue)"></span></td><td>JPEG のデコードが必要</td></tr>
+          <tr><th>I420 RAW<small>ボット用</small></th><td class="speed">201.6 Mbps<span class="bargraph" style="--width:100%;--color:var(--green)"></span></td><td>そのまま映像入力に使用可能</td></tr>
+          <tr><th>I420＋LZ4<small>旧方式</small></th><td class="speed">113.2 Mbps<span class="bargraph" style="--width:56.2%"></span></td><td>LZ4 の展開が必要</td></tr>
+        </tbody>
+      </table>
+      <figcaption>「あで」のデモを 648 × 864、30 fps で送る場合の概算。JPEG と LZ4 は 180 フレームの平均サイズ、RAW は画素数から算出した。通信プロトコルのオーバーヘッドは除外。視聴者への WebRTC 配信帯域は別途計測する。</figcaption>
+    </figure>
+    <p>JPEG 品質85では、プレビューの転送量が以前の LZ4 より約 80% 少なくなる。ボット側で RAW を使えば、Rust 側の LZ4 圧縮と TypeScript 側の展開を省ける。ブラウザの LZ4 デコーダーも不要になり、プロトコルと設定画面を簡素化できる。</p>
+    <aside><strong>別ホスト・多重起動の場合</strong><br>ボットを別のマシンで動かす場合や、同時セッションが増える場合は、RAW 転送が負担になる。帯域、バッファのコピー量、処理遅延を測り、転送方式や配信処理の配置を再検討する。</aside>
+  </section>
+
+  <section id="livekit">
+    <h2><span class="num">03</span>TypeScript から LiveKit に配信する</h2>
+    <p><code>@livekit/rtc-node</code> は I420 を直接受け取れる。RGB 形式で渡すと SDK 内部で I420 に変換されるため、Shigusa の既存の I420 出力を活用する。映像ソースとトラックを初期化し、実際に送るフレームと同じ解像度を指定する。</p>
+    <p class="source"><a href="https://docs.livekit.io/robotics/media/video/video-tracks/">LiveKit 公式ガイド「Video tracks」</a> · <a href="https://docs.livekit.io/reference/client-sdk-node/classes/VideoFrame.html">VideoFrame API</a></p>
+    <h3>映像トラックの公開例</h3>
+    <p class="note">接続済みの <code>room</code> を想定した TypeScript 例。受信処理がヘッダーを取り除き、連続した Y・U・V のデータを渡す。</p>
+    <pre tabindex="0"><code><span class="keyword">import</span> {
+  VideoSource, VideoFrame, VideoBufferType,
+  LocalVideoTrack, TrackPublishOptions, TrackSource,
+} <span class="keyword">from</span> <span class="string">"@livekit/rtc-node"</span>;
+
+<span class="keyword">const</span> width = 648;
+<span class="keyword">const</span> height = 864;
+<span class="keyword">const</span> source = new VideoSource(width, height);
+<span class="keyword">const</span> track = LocalVideoTrack.createVideoTrack(
+  <span class="string">"avatar"</span>, source,
+);
+
+<span class="keyword">const</span> options = new TrackPublishOptions();
+options.source = TrackSource.SOURCE_CAMERA;
+<span class="keyword">await</span> room.localParticipant!.publishTrack(track, options);
+
+<span class="comment">// Shigusa から I420 RAW を受け取るたびに呼び出す</span>
+<span class="keyword">function</span> onFrame(i420: Uint8Array) {
+  if (i420.byteLength !== width * height * 3 / 2) {
+    throw new Error(<span class="string">"Invalid I420 frame size"</span>);
+  }
+  const data = i420.byteOffset === 0
+    ? i420
+    : new Uint8Array(i420);
+  const frame = new VideoFrame(
+    data, width, height, VideoBufferType.I420,
+  );
+  source.captureFrame(frame);
+}</code></pre>
+    <aside><strong>AVF1 ヘッダーを取り除くときの注意</strong><br>確認した <a href="https://github.com/livekit/node-sdks/blob/main/packages/livekit-rtc/src/video_frame.ts">Node SDK の VideoFrame 実装</a>では、内部ポインターの取得時に <code>byteOffset</code> を考慮していない。<code>subarray(16)</code> のまま渡すと、ヘッダーを画素として読み込む可能性がある。上の例では必要なときだけデータをコピーし、先頭オフセットを 0 にしている。</aside>
+  </section>
+
+  <section id="improvements">
+    <h2><span class="num">04</span>音声と映像の同期、遅延対策</h2>
+    <h3>フレーム番号と時刻を持たせる</h3>
+    <p>現行の <a href="../server/src/frame.rs">AVF1 ヘッダー</a>は 16 バイトで、識別子・フラグ・予約領域・幅・高さ・データ長を格納する。次の AVF2 案では形式を明示し、フレーム番号と描画基準時刻を追加する。</p>
+    <table aria-label="AVF2 ヘッダー案">
+      <thead><tr><th>フィールド</th><th class="speed">バイト数</th><th>用途</th></tr></thead>
+      <tbody>
+        <tr><th>Magic</th><td class="speed">4</td><td>識別子 AVF2</td></tr>
+        <tr><th>Format</th><td class="speed">1</td><td>I420 RAW または JPEG</td></tr>
+        <tr><th>Reserved</th><td class="speed">3</td><td>将来の拡張用</td></tr>
+        <tr><th>Width</th><td class="speed">2</td><td>画像の幅</td></tr>
+        <tr><th>Height</th><td class="speed">2</td><td>画像の高さ</td></tr>
+        <tr><th>DataSize</th><td class="speed">4</td><td>ペイロードのバイト数</td></tr>
+        <tr><th>FrameId</th><td class="speed">8</td><td>フレーム番号</td></tr>
+        <tr><th>TimestampUs</th><td class="speed">8</td><td>描画基準時刻（マイクロ秒）</td></tr>
+      </tbody>
+      <tfoot><tr><th>合計</th><th class="speed">32</th><td>固定長ヘッダー</td></tr></tfoot>
+    </table>
+    <p><a href="https://docs.livekit.io/reference/client-sdk-node/classes/VideoSource.html">VideoSource.captureFrame()</a> はマイクロ秒単位の時刻を受け取れる。Rust と TypeScript の間で時刻の起点と単位を合わせ、ボットの音声再生位置と対応付ける。</p>
+
+    <h3>音声の再生位置に口の動きを合わせる</h3>
+    <p>TTS（音声合成）が生成した PCM 音声を、配信用と口形・音量の解析用に分ける。解析で得た口形に再生予定時刻を付けて Shigusa に送り、AI ボット側で映像と音声を同期させる。</p>
+    <div class="flow" aria-label="リップシンクの流れ">
+      <div><b>TTS 音声</b><small>PCM を生成</small></div><span aria-hidden="true">→</span>
+      <div><b>口形・音量解析</b><small>発話内の時刻を付与</small></div><span aria-hidden="true">→</span>
+      <div class="focus"><b>Shigusa</b><small>I420 映像を描画</small></div><span aria-hidden="true">→</span>
+      <div><b>AI ボット</b><small>元の PCM と同期して LiveKit に配信</small></div>
+    </div>
+    <p>現在のパラメーターは受信順に反映される。発話開始を 0 ms として、口の開き具合を指定時刻に反映する <code>timeline</code> メッセージを追加する案を示す。</p>
+    <pre tabindex="0"><code>{
+  "type": <span class="string">"timeline"</span>,
+  "utteranceId": <span class="string">"speech-001"</span>,
+  "frames": [
+    { "timeMs": 0,   "mouthOpen": 0.0 },
+    { "timeMs": 40,  "mouthOpen": 0.4 },
+    { "timeMs": 80,  "mouthOpen": 0.9 },
+    { "timeMs": 120, "mouthOpen": 0.3 }
+  ]
+}</code></pre>
+    <p>ユーザーが話し始めたら、ボットの音声再生を止め、同じ発話 ID の未再生の動作も取り消す。</p>
+    <pre tabindex="0"><code>{
+  "type": <span class="string">"cancel"</span>,
+  "utteranceId": <span class="string">"speech-001"</span>
+}</code></pre>
+    <p>LiveKit Agents を使う場合は、TypeScript の <a href="https://docs.livekit.io/reference/agents-js/classes/agents.voice.QueueAudioOutput.html">QueueAudioOutput</a> から音声フレームを取得できる。割り込みによる <code>clear_buffer</code> 通知を、動作のキャンセルにも利用できる。</p>
+
+    <h3>混雑したら最新のフレームを優先する</h3>
+    <p>現行の <a href="../server/src/server.rs">server.rs</a> は、送信キューに空きがないと新しいフレームを破棄する。対話中に古い表情が残り続けるのを防ぐため、未送信の古い映像から破棄する。</p>
+    <figure>
+      <div class="queue">
+        <strong>現行</strong><div><b>#100</b><b>#101</b><s>#102</s></div>
+        <strong>提案</strong><div><s>#100</s><b>#101</b><b>#102</b></div>
+      </div>
+      <figcaption>送信待ちが 2 枚のときに #102 が到着した例。取り消し線が破棄するフレーム。制御メッセージは映像と別のキューで扱う。</figcaption>
+    </figure>
+
+    <h3>サーバー内の転送方式を選ぶ</h3>
+    <table class="methods">
+      <thead><tr><th>方式</th><th>実装コスト</th><th>特徴</th></tr></thead>
+      <tbody>
+        <tr><th>WebSocket</th><td>低</td><td>現在の接続と制御の仕組みを流用できる。</td></tr>
+        <tr><th>Unix Domain Socket</th><td>低〜中</td><td>同一ホストのプロセス間通信に向く。</td></tr>
+        <tr><th>共有メモリ</th><td>中〜高</td><td>大容量フレームのコピーを減らせる。読み書きの同期が必要。</td></tr>
+        <tr><th>Node.js N-API</th><td>高</td><td>TypeScript から Rust のレンダラーを直接呼べる。</td></tr>
+        <tr><th>Rust から直接配信</th><td>高</td><td>TypeScript への映像転送を省ける。</td></tr>
+      </tbody>
+    </table>
+    <p>まずは WebSocket を使う。同時稼働数を増やして計測し、フレーム転送が負荷の原因になった段階で方式を見直す。</p>
+  </section>
+
+  <section id="rust">
+    <h2><span class="num">05</span>将来案として Rust から直接配信する</h2>
+    <p>Shigusa が LiveKit Rust SDK でルームに参加し、音声と映像をまとめて配信する構成も考えられる。</p>
+    <div class="flow" aria-label="Rust から直接配信する構成">
+      <div><b>AI ボット</b><small>音声と動作指示を送る</small></div><span aria-hidden="true">→</span>
+      <div class="focus"><b>Shigusa</b><small>音声・映像を同期し WebRTC で配信</small></div><span aria-hidden="true">→</span>
+      <div><b>LiveKit Server</b><small>映像と音声を中継</small></div><span aria-hidden="true">→</span>
+      <div><b>視聴者</b><small>WebRTC で受信</small></div>
+    </div>
+    <p>プロセス間の I420 転送がなくなり、Node.js の負荷を抑えられる。音声と映像の同期も Rust に集約でき、Shigusa を独立したアバターサービスとして運用できる。</p>
+    <p>LiveKit の <a href="https://docs.livekit.io/agents/models/avatar/">Avatar Worker</a> も、アバター用の参加者が音声と映像を同期して配信する。既存の TypeScript ボットに組み込む段階では、ルームへの参加や音声の管理をボット側にまとめておく方が実装範囲を抑えられる。</p>
+  </section>
+
+  <section id="plan">
+    <h2><span class="num">06</span>実装の順序</h2>
+    <ol class="steps">
+      <li>対応済み。JPEG を追加し、I420 RAW を維持して LZ4 を廃止。</li>
+      <li>AVF2 にフレーム時刻と番号を追加し、最新の映像を優先して転送する。</li>
+      <li>TypeScript 向けの Shigusa クライアント SDK を用意する。</li>
+      <li>LiveKit 連携、音声同期、割り込み時のキャンセルを実装する。</li>
+      <li>負荷の計測結果に応じて、共有メモリ化や Rust からの直接配信を検討する。</li>
+    </ol>
+    <h3>TypeScript クライアントの利用イメージ</h3>
+    <p class="note">下記は API の設計例。ShigusaClient と LiveKit 向け変換機能は未実装。</p>
+    <pre tabindex="0"><code><span class="keyword">const</span> avatar = new ShigusaClient({
+  url: <span class="string">"ws://localhost:8090/ws"</span>,
+  format: <span class="string">"i420"</span>,
+  width: 648,
+  height: 864,
+  fps: 30,
+});
+
+<span class="keyword">await</span> avatar.connect();
+
+avatar.onFrame((frame) =&gt; {
+  videoSource.captureFrame(frame.toLiveKitFrame());
+});
+
+avatar.setExpression(<span class="string">"smile"</span>);
+avatar.setMouthShape(<span class="string">"a"</span>);
+avatar.setParam(<span class="string">"headYaw"</span>, 0.3);</code></pre>
+    <aside><strong>当面の方針</strong><br>Shigusa 本体は描画と動作制御を担当し、LiveKit に依存する処理は TypeScript 側のアダプターにまとめる。既存の AI ボットへ組み込みやすく、プレビューにも同じレンダラーを使える。</aside>
+  </section>
+  <footer><a href="#top">ページの先頭へ ↑</a></footer>
+</main>
+</div>
+<script>
+const links = [...document.querySelectorAll("nav a")];
+const sections = links.map(link => document.querySelector(link.hash));
+function updateContents() {
+  const active = sections.filter(section => section.getBoundingClientRect().top <= 100).pop() || sections[0];
+  links.forEach((link, index) => {
+    if (sections[index] === active) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  });
+}
+window.addEventListener("scroll", updateContents, {passive:true});
+window.addEventListener("resize", updateContents);
+updateContents();
+</script>
+</body>
+</html>
