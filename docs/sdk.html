@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Shigusa TypeScript SDK @shigusa/client の導入、映像受信、アバター操作、再接続、API リファレンス。">
+<title>TypeScript SDK ガイド | Shigusa</title>
+<style>
+:root {
+  --paper:#fcfdfb; --ink:#172f36; --muted:#4a6268; --line:#d4e0df;
+  --accent:#006958; --mint:#e4f4ee; --dark:#132c33; --mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+}
+* { box-sizing:border-box }
+html { scroll-padding-top:22px }
+body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.85 system-ui,"Hiragino Sans","Noto Sans CJK JP",Meiryo,sans-serif; overflow-wrap:anywhere; line-break:strict }
+a { color:var(--accent); text-underline-offset:3px }
+a:hover { text-decoration-thickness:2px }
+:focus-visible { outline:3px solid #347db4; outline-offset:3px }
+header { border-bottom:1px solid var(--line) }
+.bar,.layout { width:min(1232px,100%); margin:auto; padding:0 36px }
+.bar { height:68px; display:flex; align-items:center; gap:12px }
+.brand { display:flex; gap:10px; align-items:center; text-decoration:none; font-size:21px; font-weight:700; letter-spacing:-.03em; color:var(--ink) }
+.brand svg { color:var(--accent) }
+.bar span { font-size:14px; color:var(--muted); border-left:1px solid var(--line); padding-left:18px; margin-left:6px }
+.bar .version { margin-left:auto; color:var(--accent); background:var(--mint); padding:6px 10px; border-radius:6px; font:600 13px var(--mono) }
+.layout { display:grid; grid-template-columns:232px minmax(0,1fr); gap:64px; margin-top:42px }
+nav { position:sticky; top:26px; align-self:start; max-height:calc(100vh - 48px); overflow:auto; padding:5px; font-size:14px; scrollbar-width:thin }
+nav strong { display:block; color:var(--muted); font-size:13px; letter-spacing:.08em; margin:18px 0 9px 12px }
+nav a { display:flex; align-items:baseline; gap:12px; padding:8px 6px 8px 12px; border-left:2px solid var(--line); text-decoration:none; color:var(--muted) }
+nav a:hover,nav a[aria-current] { background:var(--mint); border-color:var(--accent); color:var(--accent) }
+nav span,h2 span { font:600 13px var(--mono); color:var(--accent) }
+#search { border:1px solid #b9cbc7; width:100%; padding:10px 12px; font:inherit; line-height:1.5; color:var(--ink); border-radius:7px; background:white }
+#results { margin-top:10px }
+#results a { display:block; padding:6px 12px; font:600 14px/1.6 var(--mono); color:var(--accent) }
+#results small { display:block; font:400 13px/1.5 system-ui,sans-serif; color:var(--muted) }
+main { min-width:0 }
+h1,h2,h3,h4 { margin:0; line-height:1.45; text-wrap:pretty }
+h1 { font-size:clamp(28px,4vw,44px); letter-spacing:-.035em }
+h2 { display:flex; gap:14px; align-items:baseline; font-size:clamp(22px,3.2vw,29px); margin-bottom:20px }
+h2 span { font-size:16px; flex:none }
+h3 { font-size:20px; margin:30px 0 12px }
+h4 { margin:22px 0 8px; font-size:17px }
+section { border-top:1px solid var(--line); margin-top:44px; padding-top:32px }
+section:first-of-type { margin-top:32px }
+p { margin:12px 0 }
+ul,ol { padding-left:1.5em }
+li { margin:6px 0 }
+li::marker { color:var(--accent); font-weight:bold }
+.package { font:600 15px/1.5 var(--mono); color:var(--accent); margin:0 0 10px }
+.lead { font-size:18px; margin:12px 0 20px }
+.note,figcaption { color:var(--muted); font-size:14px; line-height:1.7 }
+code { font:.92em/1.6 var(--mono); background:#eaf0ee; border-radius:4px; padding:2px 4px }
+th code,h3 code,h4 code { background:none; color:var(--accent); padding:0 }
+figure { margin:16px 0 }
+.flow { display:flex; align-items:stretch; gap:10px; font-size:15px; text-align:center }
+.flow div { flex:1; display:grid; align-content:center; gap:4px; background:white; border:1px solid var(--line); border-radius:9px; padding:16px 8px }
+.flow div:nth-of-type(2) { background:var(--mint); color:var(--accent); border-color:#bbdace }
+.flow small { color:var(--muted); font-size:13px }
+.flow span { align-self:center; font-size:20px; color:var(--accent) }
+aside { padding:15px 19px; border-left:3px solid var(--accent); background:var(--mint); margin:20px 0 }
+aside strong { color:var(--accent) }
+aside code { background:#ffffff9c }
+table { width:100%; border-collapse:collapse; font-size:15px; line-height:1.7; margin:16px 0 }
+td,th { text-align:left; vertical-align:top; border-bottom:1px solid var(--line); padding:11px 12px }
+thead th { background:#ebf2f0; color:var(--muted); font-size:14px; font-weight:600 }
+tbody th { width:29%; font-weight:600 }
+.options tbody th { width:22% }
+.options td:first-of-type { width:23% }
+[id]:target:not(section,body,main) { background-color:#fff2cd }
+.sample { background:var(--dark); border-radius:9px; color:#f1f8f5; overflow:hidden }
+.sample figcaption { display:flex; align-items:center; gap:12px; min-height:41px; padding:7px 14px 7px 20px; border-bottom:1px solid #355058; color:#c5ded8; font-size:13px }
+.sample figcaption :first-child { margin-left:auto }
+.sample button,.sample a { color:#d5efe7; background:#233f46; border:1px solid #456068; border-radius:5px; font:inherit; font-size:12px; line-height:1.6; padding:3px 9px; cursor:pointer; text-decoration:none; white-space:nowrap }
+.sample button:hover,.sample a:hover { background:var(--accent) }
+pre { margin:0; padding:16px 20px 18px; font:14px/1.65 var(--mono); overflow:auto; tab-size:2 }
+pre:focus-visible { outline-offset:-3px }
+pre code { padding:0; background:none; font:inherit }
+.kw { color:#ffcb97 }
+.string { color:#98e6c5 }
+.comment { color:#b2c8c8 }
+footer { border-top:1px solid var(--line); margin:44px 0; padding-top:20px; display:flex; flex-wrap:wrap; gap:16px; font-size:14px }
+footer a:last-child { margin-left:auto }
+.skip { position:absolute; top:-100px; background:white; padding:8px 20px }
+.skip:focus { top:4px }
+@media(max-width:980px) {
+  .layout { display:block; margin-top:20px }
+  nav { position:static; max-height:none; padding:4px; margin:0 -4px 24px }
+  nav strong { display:none }
+  #topics { display:grid; grid-template-columns:repeat(3,1fr); margin-top:10px }
+  nav a { border:none; padding:4px 0; gap:6px }
+  #results { max-height:40vh; overflow:auto }
+}
+@media(max-width:720px) {
+  .bar,.layout { padding:0 18px }
+  .bar { height:56px; gap:6px }
+  .bar span { display:none }
+  .brand { font-size:19px }
+  body { font-size:15px }
+  nav { font-size:13px }
+  #topics { grid-template-columns:1fr 1fr; gap:0 6px }
+  .lead { font-size:16px }
+  h2 { gap:10px }
+  h3 { font-size:18px }
+  .flow { flex-direction:column; gap:5px }
+  .flow div { padding:9px; gap:0 }
+  .flow span { transform:rotate(90deg); line-height:1 }
+  aside { padding:12px 14px }
+  section { margin-top:32px; padding-top:24px }
+  table { font-size:14px }
+  th,td { padding:9px 6px }
+  pre { padding:14px; font-size:13px }
+  .sample figcaption { padding:7px 10px; gap:6px }
+}
+@media(max-width:560px) {
+  pre { white-space:pre-wrap; overflow-wrap:anywhere }
+  #search { font-size:16px }
+  table,tbody,tr,td,tbody th { display:block }
+  tbody th,.options tbody th,.options td:first-of-type { width:auto }
+  thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  tbody th { background:#ebf2f0; border:none; padding:8px 10px }
+  td { padding:8px 10px 12px }
+  .options td:first-of-type { border:none; padding-bottom:0; color:var(--muted) }
+  .options td:first-of-type::before { content:attr(data-field) "　" }
+  #topics { font-size:12px }
+}
+@media print {
+  @page { margin:15mm }
+  body { font-size:10pt; background:white }
+  .bar,.layout { padding:0 }
+  .layout { display:block; margin-top:12px }
+  nav,footer,.sample button,.sample a,.skip { display:none }
+  h1,h2,h3,h4 { break-after:avoid }
+  section { margin-top:18px; padding-top:12px }
+  aside,tr,figure,.flow { break-inside:avoid }
+  pre { font-size:9pt; white-space:pre-wrap; overflow-wrap:anywhere }
+  table { font-size:9pt }
+  * { print-color-adjust:exact }
+}
+</style>
+</head>
+<body id="top">
+<a href="#main" class="skip">本文へ移動</a>
+<header>
+  <div class="bar">
+    <a href="#top" class="brand">
+      <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <path d="M3 11V7Q3 3 7 3H11 M21 3H25Q29 3 29 7V11 M29 21V25Q29 29 25 29H21 M11 29H7Q3 29 3 25V21 M11 12V14 M21 12V14 M11 20Q16 25 21 20"/>
+      </svg>
+      Shigusa
+    </a>
+    <span>開発者向けドキュメント</span>
+    <div class="version">v0.1.0</div>
+  </div>
+</header>
+<div class="layout">
+  <nav aria-label="SDK ガイド">
+    <div id="lookup" hidden>
+      <input id="search" type="search" aria-label="API 名や機能で検索" placeholder="API 名や機能で検索" autocomplete="off">
+      <div id="results" aria-live="polite" hidden></div>
+    </div>
+    <div id="contents">
+      <strong>このページの内容</strong>
+      <div id="topics">
+        <a href="#setup"><span>01</span>インストール</a>
+        <a href="#start"><span>02</span>最初の映像を受け取る</a>
+        <a href="#session"><span>03</span>接続と映像設定</a>
+        <a href="#video"><span>04</span>フレームの扱い方</a>
+        <a href="#avatar"><span>05</span>アバターを操作する</a>
+        <a href="#events"><span>06</span>通知と統計</a>
+        <a href="#recovery"><span>07</span>切断と再接続</a>
+        <a href="#trouble"><span>08</span>トラブルシューティング</a>
+      </div>
+    </div>
+  </nav>
+  <main id="main">
+    <p class="package">@shigusa/client</p>
+    <h1>TypeScript SDK ガイド</h1>
+    <p class="lead">Node.js アプリから Shigusa に接続し、アバターの表情や動きを操作しながら、JPEG または I420 の映像を受け取ります。</p>
+    <div class="flow" aria-label="映像がアプリに届くまで">
+      <div><b>Shigusa サーバー</b><small>アバターを描画</small></div>
+      <span aria-hidden="true">→</span>
+      <div><b>TypeScript SDK</b><small>受信・AVF1 の解析</small></div>
+      <span aria-hidden="true">→</span>
+      <div><b>利用アプリ</b><small>表示・WebRTC 配信</small></div>
+    </div>
+    <p class="note">初めて使う方は <a href="#setup">インストール</a> から始めてください。導入済みなら <a href="#start">実行サンプル</a>、LiveKit と組み合わせる場合は <a href="#handoff">映像の受け渡し</a> を参照してください。</p>
+    <section id="setup">
+      <h2><span>01</span>インストール</h2>
+      <p>このガイドでは Shigusa サーバーとアプリを同じマシンで動かします。SDK は <b>Node.js 22 以上</b> の標準 WebSocket を使う ESM パッケージです。TypeScript の型定義を同梱し、実行時に外部パッケージを必要としません。</p>
+      <h3>1. サーバーを起動する</h3>
+      <p>Shigusa リポジトリのルートから実行します。ビルドには Rust、CMake、C コンパイラーが必要です。同梱のキャラクターで試す場合は生成用の API キーを用意する必要はありません。</p>
+      <figure class="sample"><figcaption>ターミナル 1 · Shigusa</figcaption><pre tabindex="0"><code id="serve">cd server
+cargo run --release --locked -- serve --host 127.0.0.1</code></pre></figure>
+      <p>起動ログに <code>http://127.0.0.1:8090/</code> が表示されたら、そのまま起動しておきます。既にサーバーが動いている場合は、実際の接続先を SDK の <code>url</code> に指定します。</p>
+      <h3>2. SDK をパッケージ化する</h3>
+      <p>別のターミナルを開き、同じリポジトリのルートから実行します。<code>npm pack</code> が SDK をビルドし、<code>sdk/typescript/</code> に配布用のファイルを作ります。</p>
+      <figure class="sample"><figcaption>ターミナル 2 · Shigusa</figcaption><pre tabindex="0"><code id="pack">cd sdk/typescript
+npm ci
+npm pack</code></pre></figure>
+      <h3>3. 利用するアプリに追加する</h3>
+      <p><code>shigusa-client-0.1.0.tgz</code> をアプリの <code>package.json</code> と同じディレクトリにコピーします。新しいディレクトリで試す場合は、まずそこで <code>npm init -y</code> を実行してください。</p>
+      <figure class="sample"><figcaption>ターミナル 2 · アプリのルート</figcaption><pre tabindex="0"><code id="install">npm install ./shigusa-client-0.1.0.tgz
+npm install --save-dev typescript@5.9.3</code></pre></figure>
+      <p class="note">2 行目はサンプルのコンパイル用です。既存の TypeScript プロジェクトでは導入済みのコンパイラーを使えます。SDK はローカル配布のため、パッケージ名だけを指定して公開レジストリから取得する手順はありません。</p>
+      <p><b>SDK とアプリを並行して開発する場合</b> は、SDK ディレクトリで <code>npm ci</code> と <code>npm run build</code> を実行し、アプリ側で <code>npm install /path/to/shigusa/sdk/typescript</code> としても使えます。パスを手元の環境に合わせ、SDK の変更後は再ビルドします。</p>
+    </section>
+
+    <section id="start">
+      <h2><span>02</span>最初の映像を受け取る</h2>
+      <p>アプリのルートに <code>main.mts</code> を作成します。この例は最初の I420 フレームの情報を出力し、アバターを笑顔にして約 2 秒後に終了します。<code>.mts</code> を使うと、このファイルを ES モジュールとしてコンパイルできます。</p>
+      <figure class="sample"><figcaption>main.mts</figcaption><pre tabindex="0"><code id="main-mts"><span class="kw">import</span> { ShigusaClient } <span class="kw">from</span> <span class="string">"@shigusa/client"</span>;
+
+<span class="kw">const</span> avatar = <span class="kw">new</span> ShigusaClient({
+  url: <span class="string">"ws://127.0.0.1:8090/ws"</span>,
+  format: <span class="string">"i420"</span>,
+  width: 648,
+  height: 864,
+  fps: 30,
+});
+
+<span class="kw">const</span> offError = avatar.onError(console.error);
+<span class="kw">const</span> offDisconnect = avatar.onDisconnect(error =&gt; {
+  console.warn(<span class="string">"切断"</span>, error.message);
+});
+
+<span class="comment">// 接続前に登録し、最初のフレームも受け取る</span>
+<span class="kw">let</span> count = 0;
+<span class="kw">const</span> offFrame = avatar.onFrame(frame =&gt; {
+  count++;
+  <span class="kw">if</span> (count === 1) {
+    console.log(frame.format, frame.width, frame.height,
+                frame.payload.byteLength);
+  }
+});
+
+<span class="kw">try</span> {
+  <span class="kw">const</span> hello = <span class="kw">await</span> avatar.connect();
+  console.log(<span class="string">"キャラクター"</span>, hello.character);
+  avatar.setMode(<span class="string">"manual"</span>);
+  avatar.setExpression(<span class="string">"smile"</span>);
+  <span class="kw">await</span> <span class="kw">new</span> Promise(resolve =&gt; setTimeout(resolve, 2000));
+  console.log(<span class="string">"受信枚数"</span>, count);
+} <span class="kw">finally</span> {
+  offFrame();
+  offDisconnect();
+  offError();
+  avatar.close();
+}</code></pre></figure>
+      <figure class="sample"><figcaption>コンパイルと実行</figcaption><pre tabindex="0"><code id="run">npx tsc main.mts --module NodeNext --target ES2022 --strict
+node main.mjs</code></pre></figure>
+      <p><b>成功の目安</b> は、最初に <code>i420 648 864 839808</code> が表示され、続いてキャラクター ID と受信枚数が表示されることです。839,808 はヘッダーを除く 1 枚のバイト数です。実際の受信枚数は描画負荷などで変わります。</p>
+      <aside><strong>ビューアとは別のセッションです。</strong> ブラウザで同じサーバーを開くと、新しい接続が作られます。SDK から送った操作は SDK が受け取る映像に反映されます。表情を目で確認するには、次の例で画像を保存できます。</aside>
+      <h3 id="jpeg" data-api="JPEG" data-label="静止画を保存する">JPEG を 1 枚保存する</h3>
+      <p>次の例は実行用の <code>.mjs</code> ファイルです。アプリのルートに保存して <code>node snapshot.mjs</code> を実行すると、<code>smile.jpg</code> を作成します。既に同名のファイルがある場合は書き込みを中止します。</p>
+      <figure class="sample"><figcaption>snapshot.mjs</figcaption><pre tabindex="0"><code id="snapshot"><span class="kw">import</span> { writeFile } <span class="kw">from</span> <span class="string">"node:fs/promises"</span>;
+<span class="kw">import</span> { ShigusaClient } <span class="kw">from</span> <span class="string">"@shigusa/client"</span>;
+
+<span class="kw">const</span> avatar = <span class="kw">new</span> ShigusaClient({ format: <span class="string">"jpeg"</span>, jpegQuality: 90 });
+<span class="kw">let</span> latest;
+<span class="kw">const</span> off = avatar.onFrame(frame =&gt; { latest = frame; });
+
+<span class="kw">try</span> {
+  <span class="kw">await</span> avatar.connect();
+  avatar.setMode(<span class="string">"manual"</span>);
+  avatar.setExpression(<span class="string">"smile"</span>);
+  <span class="comment">// 表情が切り替わる時間を取る</span>
+  <span class="kw">await</span> <span class="kw">new</span> Promise(resolve =&gt; setTimeout(resolve, 800));
+  <span class="kw">if</span> (latest?.format !== <span class="string">"jpeg"</span>) <span class="kw">throw</span> <span class="kw">new</span> Error(<span class="string">"JPEG を取得できません"</span>);
+  <span class="kw">await</span> writeFile(<span class="string">"smile.jpg"</span>, latest.payload, { flag: <span class="string">"wx"</span> });
+} <span class="kw">finally</span> {
+  off();
+  avatar.close();
+}</code></pre></figure>
+      <p class="note">800 ms はこの例で用いた待ち時間です。表情変更の完了を知らせる通知はありません。</p>
+    </section>
+
+    <section id="session">
+      <h2><span>03</span>接続と映像設定</h2>
+      <h3 id="options" data-api="ShigusaClient ClientOptions url character" data-label="クライアントの作成"> <code>new ShigusaClient(options?)</code></h3>
+      <p>コンストラクターで接続先と初期設定をまとめて指定します。すべて省略可能です。インスタンスを作成した時点では接続は始まりません。</p>
+      <table class="options">
+        <thead><tr><th scope="col">項目</th><th scope="col">既定値</th><th scope="col">指定方法</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><code>url</code></th><td data-field="既定値"><code>ws://127.0.0.1:8090/ws</code></td><td data-field="指定方法"><code>ws://</code> または <code>wss://</code> の URL。フラグメントは付けません。標準サーバーは平文の <code>ws://</code> で待ち受けます。</td></tr>
+          <tr><th scope="row"><code>character</code></th><td data-field="既定値">サーバーの初期選択</td><td data-field="指定方法"><code>hello.characters</code> に含まれる文字列の ID。初回は省略して一覧を確認できます。</td></tr>
+          <tr><th scope="row"><code>timeoutMs</code></th><td data-field="既定値">5,000</td><td data-field="指定方法">接続・映像設定変更・キャラクター選択を待つ上限時間。1〜2,147,483,647 ms。</td></tr>
+          <tr><th scope="row"><code>reconnect</code></th><td data-field="既定値"><code>false</code></td><td data-field="指定方法">初回の接続成功後に<a href="#recovery">自動再接続</a>する場合は <code>true</code>。</td></tr>
+        </tbody>
+      </table>
+      <h3 id="config" data-api="VideoConfig VideoFormat format width height fps jpegQuality threads simd maxError" data-label="形式・サイズ・フレームレート">映像設定 <code>VideoConfig</code></h3>
+      <p>次の項目はコンストラクターの最上位と <code>configure()</code> の両方で使えます。指定範囲を外れる値や奇数の幅・高さは SDK がエラーにします。</p>
+      <table class="options">
+        <thead><tr><th scope="col">項目</th><th scope="col">既定値</th><th scope="col">指定方法</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><code>format</code></th><td data-field="既定値"><code>"jpeg"</code></td><td data-field="指定方法"><code>"jpeg"</code> または <code>"i420"</code>。オプション、URL の <code>?format=</code>、サーバー既定の順に優先します。</td></tr>
+          <tr><th scope="row"><code>width</code> <code>height</code></th><td data-field="既定値">648 × 864</td><td data-field="指定方法">出力幅と高さ。各 64〜2048 px の偶数。縦横比を保つ場合は両方を指定します。</td></tr>
+          <tr><th scope="row"><code>fps</code></th><td data-field="既定値">30</td><td data-field="指定方法">目標フレームレート。1〜120 の整数。</td></tr>
+          <tr><th scope="row"><code>jpegQuality</code></th><td data-field="既定値">85</td><td data-field="指定方法">JPEG 品質。1〜100 の整数。I420 の出力中も値を保持します。</td></tr>
+          <tr><th scope="row"><code>threads</code></th><td data-field="既定値">1</td><td data-field="指定方法">描画スレッド数。1〜32 の整数。</td></tr>
+          <tr><th scope="row"><code>simd</code></th><td data-field="既定値"><code>true</code></td><td data-field="指定方法">描画で SIMD を使うかどうかを真偽値で指定します。</td></tr>
+          <tr><th scope="row"><code>maxError</code></th><td data-field="既定値">0.25</td><td data-field="指定方法">メッシュ間引きの許容誤差。0〜4 px。0 で間引きを無効にします。</td></tr>
+        </tbody>
+      </table>
+      <h3>非同期メソッドと状態</h3>
+      <table class="">
+        <thead><tr><th scope="col">API</th><th scope="col">戻り値と動作</th></tr></thead>
+        <tbody>
+          <tr id="connect" data-api="connect" data-label="接続の完了条件"><th scope="row"><code>connect()</code></th><td data-field="戻り値と動作"><code>Promise&lt;Hello&gt;</code>。選択したキャラクターの情報と、希望の形式・寸法に合う最初の映像を待ちます。</td></tr>
+          <tr id="configure" data-api="configure" data-label="映像設定の変更"><th scope="row"><code>configure(config)</code></th><td data-field="戻り値と動作"><code>Promise&lt;void&gt;</code>。<code>Partial&lt;VideoConfig&gt;</code> で指定した項目だけを更新し、形式と寸法が一致する次のフレームを待ちます。</td></tr>
+          <tr id="setCharacter" data-api="setCharacter" data-label="キャラクターの切り替え"><th scope="row"><code>setCharacter(id)</code></th><td data-field="戻り値と動作"><code>Promise&lt;Hello&gt;</code>。新しいキャラクターの情報と映像を待ちます。現在と同じ ID なら再選択せず、保持中の情報を返します。</td></tr>
+          <tr id="connected" data-api="connected" data-label="接続状態"><th scope="row"><code>connected</code></th><td data-field="戻り値と動作"><code>boolean</code>。接続準備が完了すると真になります。設定変更の完了は各メソッドの Promise で判断します。</td></tr>
+          <tr id="last-hello" data-api="hello" data-label="最新のキャラクター情報"><th scope="row"><code>hello</code></th><td data-field="戻り値と動作"><code>Hello | undefined</code>。選択中のキャラクターに関する最後の通知です。未接続時や切り替え中には未定義の場合があります。</td></tr>
+        </tbody>
+      </table>
+      <figure class="sample"><figcaption>接続後に JPEG と I420 を切り替える</figcaption><pre tabindex="0"><code id="configure-example"><span class="kw">await</span> avatar.configure({ format: <span class="string">"jpeg"</span>, jpegQuality: 75 });
+<span class="kw">await</span> avatar.configure({ format: <span class="string">"i420"</span>, width: 480, height: 640 });</code></pre></figure>
+      <p>これ以降の部分例は、最初のサンプルと同じ <code>avatar</code> を使います。接続、設定変更、キャラクター選択は 1 件ずつ <code>await</code> してください。待機中に別の変更を始めるとエラーになります。</p>
+      <aside><strong>形式と寸法は毎フレーム確認できます。</strong> SDK は指定と異なる映像を読み飛ばします。fps や JPEG 品質はフレームヘッダーに入らないため、<code>configure()</code> の完了時点では反映を保証できません。<a href="#stats">統計通知</a>で実測値や設定を確認してください。</aside>
+    </section>
+
+    <section id="video">
+      <h2><span>04</span>フレームの扱い方</h2>
+      <h3 id="frame" data-api="onFrame VideoFrame" data-label="フレームの受信"> <code>onFrame(listener)</code> と <code>VideoFrame</code></h3>
+      <p><code>onFrame</code> は受信した映像 1 枚ごとにコールバックを呼び出します。JPEG はプレビューや静止画保存に、I420 は生の YUV 映像を処理できるアプリへの受け渡しに適しています。</p>
+      <table class="">
+        <thead><tr><th scope="col">メンバー</th><th scope="col">型と用途</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><code>format</code></th><td data-field="型と用途"><code>VideoFormat</code>。<code>"jpeg"</code> または <code>"i420"</code>。</td></tr>
+          <tr><th scope="row"><code>width</code> <code>height</code></th><td data-field="型と用途"><code>number</code>。実際に届いたフレームの幅と高さ（px）。</td></tr>
+          <tr id="frame-id" data-api="frameId" data-label="フレーム番号"><th scope="row"><code>frameId</code></th><td data-field="型と用途"><code>bigint</code>。接続ごとに 1 から始まります。送信前の破棄や SDK の読み飛ばしで欠番が生じます。キャラクターや形式の変更後も番号は続きます。</td></tr>
+          <tr id="timestamp" data-api="timestampUs" data-label="描画時刻と音声同期"><th scope="row"><code>timestampUs</code></th><td data-field="型と用途"><code>bigint</code>。サーバーが描画を開始した時点の単調増加時計の値（µs）。日時としては使えません。</td></tr>
+          <tr id="payload" data-api="payload" data-label="映像バイト列"><th scope="row"><code>payload</code></th><td data-field="型と用途"><code>Uint8Array</code>。ヘッダーを除いた映像領域です。購読者間で共有するため読み取り専用として扱います。</td></tr>
+          <tr id="copyPayload" data-api="copyPayload" data-label="オフセット 0 のコピー"><th scope="row"><code>copyPayload()</code></th><td data-field="型と用途"><code>Uint8Array</code>。映像部分だけを独立した配列にコピーします。<code>byteOffset</code> は 0 です。</td></tr>
+        </tbody>
+      </table>
+      <p>JPEG の <code>payload</code> はそのままデコードできる 1 枚の画像です。I420 は 8 ビットの Y、U、V 平面が隙間なく並びます。幅 W、高さ H の場合、Y は W × H バイト、U と V はそれぞれ W × H ÷ 4 バイトです。648 × 864、30 fps の I420 は映像だけで約 202 Mbps になるため、離れたホストへ転送する場合は帯域を確認してください。</p>
+      <h3 id="handoff" data-api="I420 WebRTC LiveKit" data-label="映像の受け渡し">WebRTC アプリへの映像の受け渡し</h3>
+      <p>SDK は映像データと時刻を提供します。LiveKit のルーム参加、トラック作成、型変換、音声同期、割り込み処理は利用アプリで実装します。次の関数はアプリ側の送信処理を受け取り、購読解除関数を返します。</p>
+      <figure class="sample"><figcaption>attach-video.mts</figcaption><pre tabindex="0"><code id="adapter"><span class="kw">import</span> <span class="kw">type</span> { ShigusaClient } <span class="kw">from</span> <span class="string">"@shigusa/client"</span>;
+
+<span class="kw">type</span> Publish = (
+  data: Uint8Array, width: number, height: number, timestampUs: bigint
+) =&gt; void | Promise&lt;void&gt;;
+
+export <span class="kw">function</span> attachVideo(avatar: ShigusaClient, publish: Publish) {
+  <span class="kw">return</span> avatar.onFrame(frame =&gt; {
+    <span class="kw">if</span> (frame.format !== <span class="string">"i420"</span>) <span class="kw">return</span>;
+    <span class="kw">return</span> publish(
+      frame.copyPayload(), frame.width, frame.height, frame.timestampUs
+    );
+  });
+}</code></pre></figure>
+      <ul>
+        <li><b>バッファーの境界</b>　<code>frame.payload.buffer</code> はヘッダーを含むことがあります。受け手が配列の開始位置と長さを扱える場合は <code>payload</code> を渡せます。所有権を移す場合や、先頭オフセット 0 が必要な場合は <code>copyPayload()</code> を使います。</li>
+        <li><b>処理待ち</b>　送信処理が非同期なら Promise を返します。処理中の購読者ごとに、SDK が次に渡す最新の 1 枚だけを保持します。非同期処理を起動してすぐに <code>void</code> を返すと、SDK は処理の完了を追跡できません。</li>
+        <li><b>時刻の基準</b>　音声側と時計の起点が異なる場合、アプリで基準を合わせます。再接続時にはフレーム番号と時刻の差分計算を初期化してください。</li>
+      </ul>
+      <h3 id="parser" data-api="parseAvf1 AVF1" data-label="受信済みのバイナリを解析する">独自の WebSocket と組み合わせる</h3>
+      <p>接続をアプリ側で管理する場合は、<code>parseAvf1</code> を単独でインポートできます。引数は WebSocket のバイナリメッセージ 1 件分で、<code>ArrayBuffer</code> または <code>Uint8Array</code>（Node.js の <code>Buffer</code> を含む）を渡します。</p>
+      <figure class="sample"><figcaption>バイナリメッセージの処理</figcaption><pre tabindex="0"><code id="parse-example"><span class="kw">import</span> { parseAvf1 } <span class="kw">from</span> <span class="string">"@shigusa/client"</span>;
+
+<span class="kw">function</span> inspect(packet: ArrayBuffer | Uint8Array) {
+  <span class="kw">const</span> frame = parseAvf1(packet);
+  <span class="kw">return</span> [frame.format, frame.width, frame.height, frame.frameId];
+}</code></pre></figure>
+      <p class="note">戻り値は <code>VideoFrame</code> です。旧 16 バイトヘッダー、未対応の形式、不正な寸法やデータ長には例外が発生します。JPEG の画像デコードは行いません。</p>
+    </section>
+
+    <section id="avatar">
+      <h2><span>05</span>アバターを操作する</h2>
+      <h3 id="capabilities" data-api="Hello onHello" data-label="利用可能なキャラクターと操作">キャラクターと利用可能な機能を調べる</h3>
+      <p><code>connect()</code> と <code>setCharacter()</code> は <code>Hello</code> を返します。接続中の一覧の更新は <code>onHello()</code> でも受け取れます。選択や操作には表示名に対応する ID を使います。</p>
+      <figure class="sample"><figcaption>接続後に「あで」を選ぶ</figcaption><pre tabindex="0"><code id="character-example"><span class="kw">const</span> current = avatar.hello;
+<span class="kw">const</span> target = current?.characters.find(c =&gt; c.name === <span class="string">"あで"</span>);
+<span class="kw">if</span> (target) {
+  <span class="kw">const</span> selected = <span class="kw">await</span> avatar.setCharacter(target.id);
+  console.log(selected.expressions, selected.mouthShapes);
+  console.table(selected.params);
+}</code></pre></figure>
+      <table class="">
+        <thead><tr><th scope="col">Hello の項目</th><th scope="col">内容</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><code>type</code> <code>character</code> <code>characters</code></th><td data-field="内容"><code>type</code> は <code>"hello"</code>。選択中の ID と選択肢の一覧 <code>{ id, name }[]</code> が入ります。</td></tr>
+          <tr><th scope="row"><code>canvas</code> <code>config</code> <code>view</code> <code>cores</code></th><td data-field="内容">素材の <code>[幅, 高さ]</code>、通知時の映像設定、表示位置と倍率、サーバーの並列度です。出力寸法は各フレームから取得します。</td></tr>
+          <tr><th scope="row"><code>expressions</code> <code>mouthShapes</code></th><td data-field="内容">使える表情 ID と口形 ID の文字列配列です。</td></tr>
+          <tr><th scope="row"><code>params</code></th><td data-field="内容"><code>{ id, min, max, default }[]</code>。パラメーターの範囲と初期値です。現在の姿勢は含みません。</td></tr>
+          <tr><th scope="row"><code>parts</code> <code>canWalk</code></th><td data-field="内容"><code>{ id, visible }[]</code> と歩行の可否。同梱の「あで」は <code>canWalk === false</code> です。</td></tr>
+        </tbody>
+      </table>
+      <p>キャラクターを切り替えるとビュー、パーツ表示、歩行、脚の手動値が初期化されます。映像設定、モード、自動動作の設定、脚以外の手動値は引き継がれます。</p>
+      <h3>表情を保ちながら口を動かす</h3>
+      <p>表情と口形は、口の開き・幅・口角の設定を共有します。笑顔のまま口を開閉するには、表情を指定した後で <code>mouthOpen</code> だけを更新します。</p>
+      <figure class="sample"><figcaption>発話中の操作例</figcaption><pre tabindex="0"><code id="mouth-example">avatar.setMode(<span class="string">"manual"</span>);
+avatar.setExpression(<span class="string">"smile"</span>);
+avatar.setParam(<span class="string">"mouthOpen"</span>, 0.6);
+<span class="kw">await</span> <span class="kw">new</span> Promise(resolve =&gt; setTimeout(resolve, 250));
+avatar.setParam(<span class="string">"mouthOpen"</span>, 0);</code></pre></figure>
+      <p>母音に合わせたい場合は <code>avatar.setMouthShape("a")</code> のように指定します。口形を指定すると口の 3 項目がまとめて更新されます。<code>"rest"</code> で 3 項目を 0 に戻せます。</p>
+      <h3>操作メソッド一覧</h3>
+      <p>以下のメソッドの戻り値は <code>void</code> です。接続完了後に呼び出してください。ID や値が無効な場合は同期的に例外が発生します。操作ごとの適用完了通知はありません。</p>
+      <table class="">
+        <thead><tr><th scope="col">メソッド</th><th scope="col">引数と動作</th></tr></thead>
+        <tbody>
+          <tr id="setMode" data-api="setMode Mode" data-label="動作モード"><th scope="row"><code>setMode(value)</code></th><td data-field="引数と動作"><code>Mode</code> は <code>"pointer"</code>（既定の追従）、<code>"manual"</code>（手動）、<code>"demo"</code>（自動演技）。ボットで顔や視線を制御するときは手動にします。</td></tr>
+          <tr id="setPointer" data-api="setPointer" data-label="ポインター追従"><th scope="row"><code>setPointer(x, y)</code></th><td data-field="引数と動作">追従先を各 −1〜1 で指定します。中央が (0, 0)、右上が (1, 1) です。</td></tr>
+          <tr id="setView" data-api="setView View" data-label="表示倍率と位置"><th scope="row"><code>setView(view)</code></th><td data-field="引数と動作"><code>Partial&lt;View&gt;</code>。<code>zoom</code> は 0.2〜4、<code>panX</code> と <code>panY</code> は −2〜2。右・上が正です。</td></tr>
+          <tr id="setMotion" data-api="setMotion Motion" data-label="自動まばたき・呼吸・揺れ"><th scope="row"><code>setMotion(motion)</code></th><td data-field="引数と動作"><code>Partial&lt;Motion&gt;</code>。<code>autoBlink</code>、<code>breath</code>、<code>sway</code> は真偽値で初期値はすべて真。手動モードでも有効です。</td></tr>
+          <tr id="setExpression" data-api="setExpression" data-label="表情"><th scope="row"><code>setExpression(id)</code></th><td data-field="引数と動作"><code>hello.expressions</code> の ID。<code>"neutral"</code>、<code>"smile"</code>、<code>"wink"</code> など。</td></tr>
+          <tr id="setMouthShape" data-api="setMouthShape" data-label="口形・母音"><th scope="row"><code>setMouthShape(id)</code></th><td data-field="引数と動作"><code>hello.mouthShapes</code> の ID。<code>"rest"</code> と母音 <code>"a"</code>、<code>"i"</code>、<code>"u"</code>、<code>"e"</code>、<code>"o"</code>。</td></tr>
+          <tr id="setParam" data-api="setParam" data-label="姿勢・視線・口の開き"><th scope="row"><code>setParam(id, value)</code></th><td data-field="引数と動作"><code>hello.params</code> の ID と範囲内の数値。例として <code>headYaw</code> は −1〜1、<code>mouthOpen</code> は 0〜1。呼吸を手動で動かす場合は <code>setMotion({ breath: false })</code> を先に呼びます。</td></tr>
+          <tr id="setPart" data-api="setPart" data-label="パーツ表示"><th scope="row"><code>setPart(id, visible)</code></th><td data-field="引数と動作"><code>hello.parts</code> の ID と表示の真偽値。例えば <code>avatar.setPart("hair_back", false)</code> で「あで」の後ろ髪を非表示にします。</td></tr>
+          <tr id="walk" data-api="walk Walk" data-label="歩行・前進"><th scope="row"><code>walk(options)</code></th><td data-field="引数と動作"><code>Walk</code> で <code>action</code>、<code>speed</code>（0.5〜1.8）、<code>softness</code>（0〜1）のうち 1 つ以上を指定します。歩行対応時だけ使えます。</td></tr>
+          <tr id="reset" data-api="reset" data-label="手動値の初期化"><th scope="row"><code>reset()</code></th><td data-field="引数と動作">手動値と歩行を初期化し、プリセットへの遷移を解除します。映像設定、ビュー、モード、自動動作の設定、パーツ表示は維持されます。</td></tr>
+        </tbody>
+      </table>
+      <h3>歩行を制御する</h3>
+      <figure class="sample"><figcaption>歩行対応キャラクターで 6 歩前進する</figcaption><pre tabindex="0"><code id="walk-example"><span class="kw">if</span> (avatar.hello?.canWalk) {
+  avatar.walk({ action: <span class="string">"forward"</span>, speed: 1, softness: 0.5 });
+}</code></pre></figure>
+      <p><code>"walk"</code> はその場で歩き続け、<code>"forward"</code> は 6 歩進んで停止します。<code>"stop"</code> は現在の距離で止まり、<code>"reset"</code> は距離と脚の手動値を初期化します。速度だけを変える場合は <code>avatar.walk({ speed: 1.2 })</code> と指定します。</p>
+    </section>
+    <section id="events">
+      <h2><span>06</span>通知と統計</h2>
+      <p>すべての <code>on…(listener)</code> は購読解除関数 <code>() =&gt; void</code> を返します。登録したリスナーは同じクライアントの再接続後も有効です。再接続のたびに同じリスナーを登録する必要はありません。</p>
+      <table class="">
+        <thead><tr><th scope="col">購読メソッド</th><th scope="col">コールバックの引数と通知タイミング</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><a href="#frame"><code>onFrame</code></a></th><td data-field="コールバックの引数と通知タイミング"><code>VideoFrame</code>。選択中のキャラクターと希望の形式・寸法に合う映像を受信したとき。</td></tr>
+          <tr><th scope="row"><a href="#capabilities"><code>onHello</code></a></th><td data-field="コールバックの引数と通知タイミング"><code>Hello</code>。接続、選択、新しいキャラクターの登録などでキャラクター情報を受信したとき。初回の通知時点では映像を待っている場合があります。</td></tr>
+          <tr id="stats" data-api="onStats Stats" data-label="サーバーの統計"><th scope="row"><code>onStats</code></th><td data-field="コールバックの引数と通知タイミング"><code>Stats</code>。約 1 秒ごとにサーバーが集計結果を通知します。</td></tr>
+          <tr id="onWalk" data-api="onWalk WalkEvent" data-label="歩行の状態通知"><th scope="row"><code>onWalk</code></th><td data-field="コールバックの引数と通知タイミング"><code>WalkEvent</code>。歩行状態の変更・再通知時に <code>type: "walk"</code>、キャラクター ID <code>character</code> と <code>action</code>（stop、walk、forward）が届きます。</td></tr>
+          <tr id="onError" data-api="onError" data-label="解析・購読エラー"><th scope="row"><code>onError</code></th><td data-field="コールバックの引数と通知タイミング"><code>Error</code>。受信データの解析エラー、リスナーでの例外や Promise の拒否、自動再接続の失敗など。</td></tr>
+          <tr id="onDisconnect" data-api="onDisconnect" data-label="切断通知"><th scope="row"><code>onDisconnect</code></th><td data-field="コールバックの引数と通知タイミング"><code>Error</code>。通信断、接続失敗、タイムアウトなどで接続を失ったとき。明示的な <code>close()</code> では呼ばれません。</td></tr>
+        </tbody>
+      </table>
+      <h3 id="drops" data-api="droppedFrames" data-label="受信側での破棄枚数">映像の遅れを調べる</h3>
+      <figure class="sample"><figcaption>サーバーとアプリの破棄数を分けて記録する</figcaption><pre tabindex="0"><code id="stats-example"><span class="kw">const</span> offStats = avatar.onStats(stats =&gt; {
+  console.log({
+    fps: stats.fps,
+    serverDropsInInterval: stats.dropped,
+    subscriberDropsSinceConnect: avatar.droppedFrames,
+  });
+});
+<span class="comment">// 記録を終えるときに offStats() を呼ぶ</span></code></pre></figure>
+      <p><code>stats.dropped</code> は集計区間にサーバーが送信待ちから破棄した枚数です。<code>avatar.droppedFrames</code> は接続開始から非同期リスナーの待機中に置き換えた枚数を全購読分合計した値です。再接続で 0 に戻ります。集計期間をそろえるには連続した通知間で後者の差を取ります。</p>
+      <table class="">
+        <thead><tr><th scope="col">Stats の項目</th><th scope="col">読み方</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><code>type</code> <code>fps</code> <code>dropped</code></th><td data-field="読み方"><code>type</code> は <code>"stats"</code>。fps は破棄分を含むサーバーの毎秒の生成枚数です。</td></tr>
+          <tr><th scope="row"><code>width</code> <code>height</code> <code>format</code> <code>jpegQuality</code></th><td data-field="読み方">集計時点の映像設定。変更直後の平均には変更前の映像も含まれます。</td></tr>
+          <tr><th scope="row"><code>deformMs</code> <code>rasterMs</code> <code>encodeMs</code></th><td data-field="読み方">動作更新と変形、描画、映像変換と AVF1 作成にかかった 1 枚当たりの平均時間（ms）。</td></tr>
+          <tr><th scope="row"><code>bytesPerFrame</code></th><td data-field="読み方">AVF1 ヘッダー込みの平均バイト数。<code>payload.byteLength</code> は映像部分のみのバイト数です。</td></tr>
+          <tr><th scope="row"><code>processCpuPercent</code></th><td data-field="読み方">サーバープロセス全体の CPU 使用率。100 を超える場合があります。取得できない場合は <code>null</code> です。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="recovery">
+      <h2><span>07</span>切断と再接続</h2>
+      <h3 id="close" data-api="close" data-label="終了と購読解除">アプリから接続を終了する</h3>
+      <p><code>avatar.close()</code> は接続と再試行を停止し、待機中の接続・変更処理があればその Promise を拒否します。戻り値は <code>void</code> です。既に実行中のアプリ側の処理は継続するため、ルーム退出時には購読を解除し、必要に応じてアプリ側の送信処理も終了してください。</p>
+      <h3 id="retry" data-api="reconnect timeoutMs" data-label="自動再接続とタイムアウト">予期しない切断から復旧する</h3>
+      <p>自動再接続は既定で無効です。利用する場合は作成時に <code>new ShigusaClient({ format: "i420", reconnect: true })</code> と指定します。</p>
+      <ol>
+        <li><b>初回の接続失敗</b>　<code>connect()</code> の拒否をアプリで処理します。自動再接続は一度接続に成功した後から有効になります。</li>
+        <li><b>接続成功後の通信断</b>　250 ms 後に再試行します。失敗のたびに待ち時間を倍にし、最大 5 秒間隔で再試行を続けます。<code>close()</code> で停止できます。</li>
+        <li><b>再接続時</b>　選択したキャラクター、映像設定、保持中の操作を再送します。表情・口形・パラメーターは最後に指定した順序を反映します。単発の前進は再実行せず、歩行の途中位置やアニメーションの経過時刻も復元しません。</li>
+      </ol>
+      <p>再接続の前後も同じ購読が使えます。切断中に送った操作はキューに入りません。アプリ独自の状態をリセットする場合は <code>onDisconnect</code> を使ってください。<code>onHello</code> は接続が続いている間にも届きます。</p>
+      <aside><strong>エラーを受け取る場所</strong><br>コンストラクターと操作メソッドの例外や、<code>connect()</code>、<code>configure()</code>、<code>setCharacter()</code> の拒否は呼び出し元の <code>try / catch</code> で処理します。<code>onError</code> と <code>onDisconnect</code> は別途購読します。</aside>
+    </section>
+
+    <section id="trouble">
+      <h2><span>08</span>トラブルシューティング</h2>
+      <table class="">
+        <thead><tr><th scope="col">症状</th><th scope="col">確認すること</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">パッケージを解決できない</th><td data-field="確認すること">アプリのルートで <code>npm ls @shigusa/client</code> を実行します。ローカルディレクトリから導入した場合は SDK の <code>dist/index.js</code> と <code>dist/index.d.ts</code> があるか確認します。</td></tr>
+          <tr><th scope="row">import や await でエラーになる</th><td data-field="確認すること">Node.js 22 以上で実行し、<code>.mts</code> を NodeNext でコンパイルするか、アプリを ESM に設定します。BigInt を使うためサンプルのターゲットは ES2022 です。</td></tr>
+          <tr><th scope="row"><code>WebSocket error</code></th><td data-field="確認すること">サーバーの起動ログと <code>url</code> のホスト、ポート、末尾の <code>/ws</code> を確認します。別マシンやコンテナの <code>127.0.0.1</code> はその環境自身を指します。</td></tr>
+          <tr><th scope="row"><code>timed out</code></th><td data-field="確認すること">指定したキャラクターの情報と映像が届くまでの時間を確認します。描画負荷が高い場合は解像度を下げ、必要に応じて <code>timeoutMs</code> を増やします。タイムアウト時は接続が閉じます。</td></tr>
+          <tr><th scope="row"><code>Another change is pending</code></th><td data-field="確認すること"><code>configure()</code> と <code>setCharacter()</code> の呼び出しを直列化します。前の Promise が完了してから次の変更を始めてください。</td></tr>
+          <tr><th scope="row">操作が反映されない</th><td data-field="確認すること">接続や選択の完了を待ち、現在の <code>hello</code> で ID と範囲を確認します。手動制御には <code>setMode("manual")</code> を使い、呼吸などの自動動作も確認します。</td></tr>
+          <tr><th scope="row">映像の色や位置がずれる</th><td data-field="確認すること">形式と寸法をフレームごとに確認します。I420 の Y・U・V の順序と長さを確認し、受け手がオフセットを扱えない場合は <code>copyPayload()</code> を渡します。</td></tr>
+          <tr><th scope="row">遅延や破棄が増える</th><td data-field="確認すること"><a href="#drops">破棄数</a>を比較します。サーバー側なら fps や解像度、受信側ならリスナーの処理時間やアプリ独自の送信待ちキューを確認します。</td></tr>
+        </tbody>
+      </table>
+      <h3>動作確認</h3>
+      <p>SDK のソースを手元で検証する場合はリポジトリのルートから実行します。最後のコマンドは起動中のサーバーに接続し、映像の切り替えやキャラクター選択を確認します。</p>
+      <figure class="sample"><figcaption>SDK のテスト</figcaption><pre tabindex="0"><code id="test">cd sdk/typescript
+npm ci
+npm test
+SHIGUSA_URL=ws://127.0.0.1:8090/ws npm run test:server</code></pre></figure>
+    </section>
+    <footer>
+      <a href="../README.md">サーバーの起動方法</a>
+      <a href="../sdk/typescript/src/index.ts">SDK の公開型と関数</a>
+      <a href="../README.md#avf1-のフレーム構造">AVF1 の仕様</a>
+      <a href="#top">先頭へ ↑</a>
+    </footer>
+  </main>
+</div>
+<script>
+const topics = [...document.querySelectorAll("#topics a")];
+const sections = topics.map(a => document.querySelector(a.hash));
+function updateNav() {
+  const current = sections.filter(s => s.getBoundingClientRect().top <= 84).pop() || sections[0];
+  topics.forEach((link, i) => {
+    if (sections[i] === current) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  });
+}
+window.addEventListener("scroll", updateNav, { passive: true });
+window.addEventListener("resize", updateNav);
+updateNav();
+
+const search = document.getElementById("search");
+const results = document.getElementById("results");
+const contents = document.getElementById("contents");
+const targets = [...document.querySelectorAll("[data-api]")];
+function filterIndex() {
+  const query = search.value.trim().toLowerCase().replace(/\(\)$/, "");
+  results.replaceChildren();
+  results.hidden = !query;
+  contents.hidden = !!query;
+  if (!query) return;
+  for (const el of targets) {
+    const { api, label } = el.dataset;
+    if (!(api + " " + label).toLowerCase().includes(query)) continue;
+    const link = document.createElement("a");
+    link.href = "#" + el.id;
+    const hint = document.createElement("small");
+    hint.textContent = label;
+    link.append(api.split(" ").find(n => n.toLowerCase().includes(query)) || api.split(" ")[0], hint);
+    results.append(link);
+  }
+  if (!results.childElementCount) results.textContent = "該当する API がありません。";
+}
+document.getElementById("lookup").hidden = false;
+search.addEventListener("input", filterIndex);
+search.addEventListener("keydown", event => {
+  if (event.key === "Enter") results.querySelector("a")?.click();
+});
+results.addEventListener("click", event => {
+  if (event.target.closest("a")) {
+    search.value = "";
+    // Keep the target in place after the mobile navigation changes height.
+    requestAnimationFrame(() => {
+      filterIndex();
+      document.querySelector(":target")?.scrollIntoView();
+    });
+  }
+});
+
+for (const sample of document.querySelectorAll(".sample")) {
+  const caption = sample.querySelector("figcaption");
+  const code = sample.querySelector("code");
+  if (["main-mts", "snapshot", "adapter"].includes(code.id)) {
+    const save = document.createElement("a");
+    save.download = caption.textContent;
+    save.href = URL.createObjectURL(new Blob([code.textContent + "\n"], {type:"text/plain;charset=utf-8"}));
+    save.textContent = "保存";
+    save.setAttribute("aria-label", save.download + " を保存");
+    caption.append(save);
+  }
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.textContent = "コピー";
+  copy.setAttribute("aria-live", "polite");
+  copy.addEventListener("click", async () => {
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      copied = true;
+    } catch {
+      const selection = window.getSelection();
+      selection.selectAllChildren(code);
+      try { copied = document.execCommand("copy"); } catch {}
+      if (copied) selection.removeAllRanges();
+    }
+    copy.textContent = copied ? "コピー済み" : "選択済み";
+    setTimeout(() => { copy.textContent = "コピー"; }, 1800);
+  });
+  caption.append(copy);
+}
+</script>
+</body>
+</html>

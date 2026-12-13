@@ -1,0 +1,26 @@
+{
+  "name": "@shigusa/client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typed Shigusa WebSocket client for JPEG and raw I420 video",
+  "type": "module",
+  "sideEffects": false,
+  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "test:server": "npm run build && node --test test/server.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

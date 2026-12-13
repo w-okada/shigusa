@@ -5,9 +5,10 @@ Shigusa は、一枚絵や文章から 2D アバターを作り、ブラウザ�
 | ディレクトリ | 内容 |
 | --- | --- |
 | [server/](server/) | Rust の実行ファイル `shigusa`、ビューア、キャラクター素材、描画テスト |
+| [sdk/typescript/](sdk/typescript/) | TypeScript SDK `@shigusa/client`。アプリから映像受信とアバターの操作が可能 |
 | [tools/shigusa-gen/](tools/shigusa-gen/) | Python パッケージ `shigusa_gen`。素材の生成、検査、変換 |
 | [tools/verification/](tools/verification/) | 配信とブラウザの動作確認 |
-| [docs/](docs/000_index.md) | 仕様書と検証記録 |
+| [docs/sdk.html](docs/sdk.html) | TypeScript SDK ガイド。導入手順、実行サンプル、API リファレンス |
 | `work/` | 生成中のデータとログ。実行時に作成し、Git 管理から除外 |
 
 ## まず動かす
@@ -27,6 +28,33 @@ cargo run --release --locked -- serve
 - 「その場歩行」は停止するまで続きます。「前進（6歩）」を押すと、少し引いた画角から手前まで歩き、自動で止まります。再度押すと最初から再生します。速さは 0.5〜1.8 倍です。
 - 歩き方は「標準」と「しなやか」の間をスライダーで調節できます。両端のボタンで切り替えることもできます。画面の初期値は「しなやか」です。足を中心に寄せ、腕振りと上体の揺れを抑えます。前後の歩幅は次の「前進」から変わり、それ以外は歩行中にも調節できます。
 - 「停止」は現在の奥行きで歩行を止め、手動で設定した脚の姿勢に戻します。「立ち位置を戻す」は脚の設定も初期化し、手前の立ち姿に戻します。
+
+### TypeScript アプリから使う
+
+Node.js 22 以上のアプリから [TypeScript SDK](sdk/typescript/README.md) をインポートできます。サンプルや各メソッドの使い方は [TypeScript SDK ガイド](docs/sdk.html) をブラウザで開いてください。リポジトリのルートで以下を実行します。
+
+```sh
+cd sdk/typescript
+npm ci
+npm pack
+```
+
+生成した `shigusa-client-0.1.0.tgz` をアプリにコピーし、アプリ側で `npm install ./shigusa-client-0.1.0.tgz` を実行します。サーバーを起動した状態で、ESM から以下のように使用します。
+
+```ts
+import { ShigusaClient } from "@shigusa/client";
+
+const avatar = new ShigusaClient({ format: "i420", width: 648, height: 864, fps: 30 });
+avatar.onFrame(frame => {
+  console.log(frame.frameId, frame.timestampUs, frame.payload.byteLength);
+});
+await avatar.connect();
+avatar.setMode("manual");
+avatar.setExpression("smile");
+// アプリの終了時に avatar.close() を呼ぶ。
+```
+
+SDK は WebSocket 通信、AVF1 の解析、操作と再接続を担当します。LiveKit への変換・配信や音声同期はアプリ側で実装します。映像だけを先頭オフセット 0 で渡す場合は `frame.copyPayload()` を使います。[AVF1 のフレーム構造](#avf1-のフレーム構造) も参照してください。
 
 ### 配信形式と JPEG 品質
 
@@ -152,6 +180,7 @@ uv run --project tools/shigusa-gen --env-file .env generate --out work/person --
 
 ```sh
 cargo test --release --locked --manifest-path server/Cargo.toml
+(cd sdk/typescript && npm ci && npm test)
 uv run --project tools/shigusa-gen python -m unittest discover -s tools/shigusa-gen/tests
 ```
 
@@ -159,6 +188,7 @@ uv run --project tools/shigusa-gen python -m unittest discover -s tools/shigusa-
 
 ```sh
 uv run tools/verification/stream.py ws://127.0.0.1:8090/ws
+SHIGUSA_URL=ws://127.0.0.1:8090/ws npm --prefix sdk/typescript run test:server
 uvx --from playwright playwright install chromium
 uv run tools/verification/browser.py --url http://127.0.0.1:8090/
 ```

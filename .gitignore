@@ -10,3 +10,8 @@ docs/html/
 .env.*
 !.env.example
 .ruff_cache/
+
+node_modules/
+sdk/typescript/dist/
+sdk/typescript/*.tgz
+memo/
