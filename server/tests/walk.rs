@@ -1,0 +1,264 @@
+use shigusa::{avatar::*, deform::deform, params::*, server::Session};
+use std::path::Path;
+
+fn full() -> Avatar {
+    load(Path::new("assets/akari-full")).unwrap()
+}
+fn leg(a: &Avatar, side: Side) -> usize {
+    a.parts
+        .iter()
+        .position(|p| p.role == Role::Leg && p.side == side)
+        .unwrap()
+}
+fn near(a: Point, b: Point) {
+    assert!(
+        (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-7,
+        "{a:?} differs from {b:?}"
+    );
+}
+#[test]
+fn manual_legs_are_independent() {
+    let a = full();
+    for (i, side, other) in [(0, Side::Left, Side::Right), (1, Side::Right, Side::Left)] {
+        let moving = leg(&a, side);
+        let fixed = leg(&a, other);
+        for (ch, value) in [(LEG_L + i, -1.), (LEG_L + i, 1.), (KNEE_L + i, 1.)] {
+            let mut p = DEFAULT;
+            p[ch] = value;
+            let poses = deform(&a, &p);
+            for (&q, &q0) in poses[fixed].vertices.iter().zip(&a.parts[fixed].grid) {
+                near(q, q0);
+            }
+            let sole = poses[moving].vertices.last().unwrap()[1];
+            let rest = a.parts[moving].grid.last().unwrap()[1];
+            assert!((sole - rest).abs() > 50.);
+        }
+    }
+}
+
+#[test]
+fn misaki_keeps_room_between_shoes() {
+    let a = load(Path::new("assets/misaki")).unwrap();
+    let left = leg(&a, Side::Left);
+    let right = leg(&a, Side::Right);
+    for action in ["walk", "forward"] {
+        let mut anim = Session::new(&a).animator;
+        anim.walk.configure(Some(action), None, Some(1.)).unwrap();
+        for _ in 0..132 {
+            let p = anim.step(1. / 30.);
+            let poses = deform(&a, &p);
+            // Inner edges of the pumps, measured on the bottom mesh row.
+            let sole = |i: usize, col: usize| {
+                let mesh = a.parts[i].mesh;
+                poses[i].vertices[mesh.rows * (mesh.cols + 1) + col][0]
+            };
+            assert!(sole(left, 7) < sole(right, 1));
+        }
+    }
+}
+#[test]
+fn stance_shoe_stays_fixed_during_each_step() {
+    let a = full();
+    for action in ["forward", "walk"] {
+        let mut anim = Session::new(&a).animator;
+        anim.walk.configure(Some(action), Some(1.), None).unwrap();
+        if action == "forward" {
+            anim.step(0.65);
+        }
+        let mut previous_distance = 10.;
+        for step in 0..6 {
+            let side = step % 2;
+            let stance = leg(&a, if side == 0 { Side::Right } else { Side::Left });
+            let mut first = None;
+            for n in 1..=28 {
+                let p = anim.step(0.02);
+                if n == 14 {
+                    assert!(p[KNEE_L + side] > 0.99);
+                    assert!(p[KNEE_R - side] < 1e-8);
+                }
+                assert!(p[DISTANCE] <= previous_distance + 1e-8);
+                previous_distance = p[DISTANCE];
+                let poses = deform(&a, &p);
+                let sole = *poses[stance].vertices.last().unwrap();
+                near(sole, *first.get_or_insert(sole));
+                if action == "walk" {
+                    near(sole, *a.parts[stance].grid.last().unwrap());
+                }
+                for part in &poses {
+                    assert!(part.vertices.iter().flatten().all(|v| v.is_finite()));
+                }
+            }
+        }
+        let p = anim.step(0.02);
+        if action == "forward" {
+            assert_eq!(anim.walk.action(), "stop");
+            assert_eq!(p[LEG_L..], DEFAULT[LEG_L..]);
+        } else {
+            assert_eq!(anim.walk.action(), "walk");
+        }
+    }
+}
+#[test]
+fn walk_controls_are_local_to_the_full_avatar() {
+    let cast = [load(Path::new("assets/akari")).unwrap(), full()];
+    let mut s = Session::new(&cast[0]);
+    let go = r#"{"type":"walk","action":"forward","speed":1.8}"#;
+    assert_eq!(s.apply(go, &cast), None);
+    assert_eq!(
+        s.apply(r#"{"type":"character","id":"akari-full"}"#, &cast),
+        Some(true)
+    );
+    for bad in [
+        r#"{"type":"walk","action":"bad"}"#,
+        r#"{"type":"walk","speed":false}"#,
+        r#"{"type":"walk","softness":false}"#,
+        r#"{"type":"walk"}"#,
+    ] {
+        assert_eq!(s.apply(bad, &cast), None);
+    }
+    let mut second = Session::new(&cast[1]);
+    assert_eq!(s.apply(go, &cast), Some(false));
+    for _ in 0..15 {
+        s.animator.step(0.1);
+    }
+    let distance = s.animator.step(0.)[DISTANCE];
+    assert!(distance > 0. && distance < 10.);
+    assert_eq!(second.animator.step(0.1)[DISTANCE], 0.);
+    s.apply(r#"{"type":"walk","action":"stop"}"#, &cast)
+        .unwrap();
+    let p = s.animator.step(0.3);
+    assert_eq!(p[DISTANCE], distance);
+    assert_eq!(&p[LEG_L..=KNEE_R], &[0.; 4]);
+    s.apply(r#"{"type":"param","id":"kneeR","value":1}"#, &cast)
+        .unwrap();
+    s.apply(r#"{"type":"walk","action":"reset"}"#, &cast)
+        .unwrap();
+    assert_eq!(s.animator.step(0.1)[LEG_L..], DEFAULT[LEG_L..]);
+    s.apply(go, &cast).unwrap();
+    s.animator.step(0.4);
+    s.apply(r#"{"type":"character","id":"akari"}"#, &cast)
+        .unwrap();
+    assert_eq!(s.animator.step(0.2)[LEG_L..], DEFAULT[LEG_L..]);
+}
+
+#[test]
+fn footfalls_preserve_positions_and_velocities() {
+    // Sample immediately around each contact, independent of the display FPS.
+    // A stationary stance shoe alone doesn't catch jumps at the handoff.
+    const H: f64 = 0.0001;
+    for (action, style) in [("forward", 0.), ("walk", 0.), ("forward", 1.), ("walk", 1.)] {
+        let sample = |time: f64| {
+            let mut walk = shigusa::walk::Walk::default();
+            walk.configure(Some(action), None, Some(style)).unwrap();
+            let mut p = DEFAULT;
+            let setup = if action == "forward" { 0.65 } else { 0. };
+            walk.step((setup + time).max(0.), &mut p);
+            p
+        };
+        for contact in 0..=6 {
+            let t = contact as f64 * 0.56;
+            let before = sample(t - H);
+            let at = sample(t);
+            let after = sample(t + H);
+            for i in (LEG_L..at.len()).chain([ARM_L, ARM_R, BODY_ROLL, BODY_YAW]) {
+                let left = (at[i] - before[i]) / H;
+                let right = (after[i] - at[i]) / H;
+                assert!(
+                    (right - left).abs() < 0.02,
+                    "{action} step {contact} channel {i}: {left} -> {right}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn softer_gait_narrows_footprints_and_reduces_arm_swing() {
+    let sample = |style: Option<f64>| {
+        let mut walk = shigusa::walk::Walk::default();
+        walk.configure(Some("forward"), None, style).unwrap();
+        let mut p = DEFAULT;
+        walk.step(0.65 + 2. * 0.56, &mut p);
+        p
+    };
+    let standard = sample(None);
+    assert_eq!(standard, sample(Some(0.)));
+    let mid = sample(Some(0.5));
+    let soft = sample(Some(1.));
+    for ch in [INSET_L, INSET_R] {
+        assert!(standard[ch] < mid[ch] && mid[ch] < soft[ch]);
+    }
+    for ch in [DISTANCE, WALK_TURN, LEG_L, LEG_R] {
+        assert!(standard[ch].abs() > mid[ch].abs() && mid[ch].abs() > soft[ch].abs());
+    }
+    assert!((soft[ARM_L] - soft[ARM_R]).abs() < (standard[ARM_L] - standard[ARM_R]).abs());
+}
+
+#[test]
+fn changing_style_mid_step_keeps_the_supporting_shoe_planted() {
+    let cast = [full()];
+    for action in ["walk", "forward"] {
+        let mut s = Session::new(&cast[0]);
+        s.apply(
+            &format!(r#"{{"type":"walk","action":"{action}","softness":1}}"#),
+            &cast,
+        )
+        .unwrap();
+        if action == "forward" {
+            s.animator.step(0.65);
+        }
+        for step in 0..6 {
+            let stance = leg(
+                &cast[0],
+                if step % 2 == 0 {
+                    Side::Right
+                } else {
+                    Side::Left
+                },
+            );
+            let mut first = None;
+            for n in 0..28 {
+                if n == 10 {
+                    s.apply(
+                        &format!(r#"{{"type":"walk","softness":{}}}"#, step % 2),
+                        &cast,
+                    )
+                    .unwrap();
+                }
+                let pose = deform(&cast[0], &s.animator.step(0.02));
+                let sole = *pose[stance].vertices.last().unwrap();
+                near(sole, *first.get_or_insert(sole));
+            }
+        }
+        if action == "forward" {
+            assert_eq!(s.animator.step(0.01)[LEG_L..], DEFAULT[LEG_L..]);
+        }
+    }
+}
+
+#[test]
+fn interrupted_steps_blend_from_the_current_pose() {
+    let mut walk = shigusa::walk::Walk::default();
+    let mut previous = DEFAULT;
+    for (action, dt) in [
+        ("forward", 1.49),
+        ("walk", 0.12),
+        ("stop", 0.05),
+        ("walk", 0.6),
+        ("forward", 0.1),
+        ("stop", 0.3),
+    ] {
+        walk.configure(Some(action), None, None).unwrap();
+        let mut current = DEFAULT;
+        walk.step(0., &mut current);
+        for (a, b) in current.into_iter().zip(previous) {
+            assert!(
+                (a - b).abs() < 1e-8,
+                "{action} changed position: {a} vs {b}"
+            );
+        }
+        previous = DEFAULT;
+        walk.step(dt, &mut previous);
+    }
+    assert_eq!(&previous[LEG_L..=KNEE_R], &[0.; 4]);
+}

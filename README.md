@@ -1,0 +1,133 @@
+# Shigusa
+
+Shigusa は、一枚絵や文章から 2D アバターを作り、ブラウザで動かせる配信システムです。サーバーが CPU で描画した映像を I420 形式で WebSocket に送り、ブラウザが WebGL で表示します。
+
+| ディレクトリ | 内容 |
+| --- | --- |
+| [server/](server/) | Rust の実行ファイル `shigusa`、ビューア、キャラクター素材、描画テスト |
+| [tools/shigusa-gen/](tools/shigusa-gen/) | Python パッケージ `shigusa_gen`。素材の生成、検査、変換 |
+| [tools/verification/](tools/verification/) | 配信とブラウザの動作確認 |
+| [docs/](docs/000_index.md) | 仕様書と検証記録 |
+| `work/` | 生成中のデータとログ。実行時に作成し、Git 管理から除外 |
+
+## まず動かす
+
+Rust 1.96 で確認しました。同梱のキャラクターを動かすだけなら Python と API キーは不要です。
+
+```sh
+cd server
+cargo run --release --locked -- serve
+```
+
+[http://localhost:8090/](http://localhost:8090/) を開きます。最初はポインターに追従します。「デモ」で会話の動き、「手動」でパラメーターによる操作を試せます。呼吸を手動で変えるには「呼吸」をオフにします。
+
+キャラクター欄で、初期表示の「あかり」（上半身、`akari`）、[「あかり（全身）」](server/assets/akari-full/preview.png)（`akari-full`）、[「みさき（写実・全身）」](server/assets/misaki/preview.png)（`misaki`）、追加生成した「あで」を選べます。みさきは架空の成人女性を描いた写実的な 2D アバターです。全身版を選ぶと「歩行と脚の操作」が表示されます。追従、デモ、手動のどのモードでも利用できます。
+
+- 停止中は画面左と画面右の脚を別々に調整できます。「前後」は右に動かすと足を手前に出し、「膝」は右に動かすと膝を曲げて足を上げます。
+- 「その場歩行」は停止するまで続きます。「前進（6歩）」を押すと、少し引いた画角から手前まで歩き、自動で止まります。再度押すと最初から再生します。速さは 0.5〜1.8 倍です。
+- 歩き方は「標準」と「しなやか」の間をスライダーで調節できます。両端のボタンで切り替えることもできます。画面の初期値は「しなやか」です。足を中心に寄せ、腕振りと上体の揺れを抑えます。前後の歩幅は次の「前進」から変わり、それ以外は歩行中にも調節できます。
+- 「停止」は現在の奥行きで歩行を止め、手動で設定した脚の姿勢に戻します。「立ち位置を戻す」は脚の設定も初期化し、手前の立ち姿に戻します。
+
+### 別の端末から開く
+
+既定では全 IPv4 インターフェースで待ち受けます。8090 番を別のサービスが使用中の場合は、`server/` で次のように起動します。
+
+```sh
+cargo run --release --locked -- serve --host 0.0.0.0 --port 8091
+```
+
+同じ LAN の端末から、起動ログに表示された LAN 側の URL（例 `http://192.168.0.3:8091/`）を開きます。IP アドレスが複数ある場合、ログには既定経路のアドレスを表示します。WebSocket も同じホストとポートを使います。各接続は独立した映像と設定を持ちます。
+
+待ち受けを限定するには `--host` に LAN 側の IP アドレス、またはローカル専用の `127.0.0.1` を指定します。映像配信に認証・暗号化がないため、信頼できるネットワーク内で使用してください。LAN 外からは、既存の VPN や SSH 接続を利用できます。SSH でサーバーに接続可能な場合、手元の端末で `ssh -N -L 18091:127.0.0.1:8091 ユーザー名@接続先` を実行し、接続中に `http://127.0.0.1:18091/` を開きます。
+
+### Linux のユーザーサービスとして起動する
+
+`server/` で以下を実行すると、systemd の一時サービス `shigusa.service` として起動します。ポート 8091 が空いている状態で実行してください。
+
+```sh
+cargo build --release --locked
+systemd-run --user --unit=shigusa --description=Shigusa --working-directory="$PWD" \
+  "$PWD/target/release/shigusa" serve --host 0.0.0.0 --port 8091
+systemctl --user status shigusa.service
+```
+
+停止は `systemctl --user stop shigusa.service` です。一時サービスに自動起動の設定はありません。プロジェクトを移動する場合は移動前に停止し、移動先で上の手順を再実行します。
+
+### 静止画と計測
+
+`server/` で実行します。キャラクターIDは `assets/` 直下のディレクトリ名です。
+
+```sh
+cargo run --release -- snapshot --character akari --width 648 --out pose.png headYaw=0.6 mouthOpen=0.5
+cargo run --release -- snapshot --character akari-full --width 864 --out full.png mouthSmile=0.8 armL=0.4
+cargo run --release -- snapshot --character akari-full --out step.png kneeL=0.8 legR=0.4
+cargo run --release -- snapshot --character misaki --zoom 3 --pan-y -1.91 --out portrait.png mouthOpen=0.5
+cargo run --release -- bench --character akari --width 432 --threads 1 --frames 300
+cargo run --release -- bench --character akari --width 864 --threads 1 --fps 30 --max-error 0
+cargo run --release --example fixture
+```
+
+最後のコマンドは図形で描いた全役割のテスト用キャラクターを `assets/test/` に生成します。追加後はサーバーを再起動します。各サブコマンドのオプションは `--help` で確認できます。
+
+## キャラクターを作る
+
+ここからはプロジェクトのルートで実行します。Python 3.11 以上と uv が必要です。
+
+### ビューアから作成する（有料）
+
+サーバーの起動時にプロジェクトの `tools/shigusa-gen` を検出します。通常の起動コマンドをそのまま使えます。独自の作業ディレクトリから起動するときは `shigusa serve --project-root /path/to/shigusa --assets /path/to/shigusa/server/assets` で指定します。生成には Python 3.11 以上、uv、サーバー側の `GEMINI_API_KEY` または `GOOGLE_API_KEY` が必要です。プロジェクト直下の `.env` は生成のたびに読み込みます。
+
+1. 「キャラクター」の横の「＋ 作成」を開き、キャラクター名と種類を指定します。人物はバストショット、生き物は全身です。歩行用の脚の分割や衣装ごとの調整は手作業が必要です。
+2. 「一枚絵から」で画像を選択またはドロップするか、「プロンプトから」で画風や容姿などを入力します。静止画は PNG、JPEG、WebP（10 MiB、長辺 8192 px、2400 万画素まで）で、文章は 2000 文字までです。画像は向きを補正し、メタデータを取り除いて長辺 2048 px 以下の PNG に変換します。
+3. サーバー上で `http://127.0.0.1:8091/` などのループバック URL を開いた場合、コードは不要です。LAN アドレスからの作成・再開には、サーバーで自動作成される `work/generation/access-code.txt` の生成用コードを入力します。API キーはブラウザに入力しません。HTTP では通信内容が暗号化されないため、信頼できる LAN や SSH 転送で利用してください。
+4. 外部送信と課金を確認して「生成を開始」を押します。一枚絵でも母版の作成とパーツ抽出に Gemini API を利用します。入力や素材は Google に送信され、再試行も課金対象です。初回検証の費用は [13.1 節](docs/013_results.md) を参照してください。
+5. 生成中も配信は続きます。ダイアログを閉じても処理は止まりません。同じブラウザと URL なら、再読み込み後も直近の進捗を確認できます。完成後に「キャラクターを表示」を押すと切り替わります。他の接続の表示は維持されます。失敗時は入力や設定を確認し、「続きから再開」で保存済みの素材を使えます。
+
+生成はサーバー 1 プロセスにつき同時に 1 件です。素材、入力、ログ、検査結果は `work/generation/generated-…/` に残ります。完成したキャラクターは既定で `server/assets/generated-…/` に登録され、同じサーバーの全利用者が選べます。生成用コード、元画像や入力文は公開しないでください。
+
+### 保存済みのレイヤーを使う（課金なし）
+
+```sh
+uv run --project tools/shigusa-gen check work/akari
+uv run --project tools/shigusa-gen convert work/akari --to work/akari-preview --name あかり --collar tools/shigusa-gen/profiles/akari.json --sleeve-seams 308 652
+```
+
+`--collar` は「あかり」の襟の形に合わせて首と服を重ねるための設定です。`--sleeve-seams 308 652` は胴体に描かれた左右の袖を切り分け、腕のレイヤーと二重に表示されるのを防ぎます。これらの値は別の素材には流用せず、必要な場合のみ [9 章](docs/009_conversion.md) に従って指定します。
+
+この例は `work/akari/` が手元にある場合に使えます。調整済みの配信素材を保護するため、変換結果を `work/akari-preview/` に出力します。`work/akari/` はローカルの作業データです。母版・全試行・レイヤー・利用量を含むため保管してください。配信時は [変換済みの素材](server/assets/akari/) だけを使います。検査結果は `report.json`、重ね直しと差分は `preview/` に出ます。変換は出力先の同名ファイルを更新します。
+
+### 新規生成（有料）
+
+Gemini API のキーを環境変数 `GEMINI_API_KEY` または `GOOGLE_API_KEY` に設定します。ルートの `.env` に設定した場合は次のように読み込みます。環境変数に直接設定した場合は `--env-file .env` を外します。画像や指示文はGoogleのAPIに送られます。[料金表](https://ai.google.dev/gemini-api/docs/pricing) と [画像生成API](https://ai.google.dev/gemini-api/docs/image-generation) を事前に確認してください。再試行も課金対象です。
+
+```sh
+uv run --project tools/shigusa-gen --env-file .env generate illustration.png --out work/person
+uv run --project tools/shigusa-gen convert work/person --to server/assets/person --name サンプル
+
+uv run --project tools/shigusa-gen --env-file .env generate --preset creature --aspect-ratio 3:4 --out work/bear --design "a sleepy round bear, original mascot, full body"
+uv run --project tools/shigusa-gen convert work/bear --preset creature --to server/assets/bear
+
+# 再抽出する対象を限定
+uv run --project tools/shigusa-gen --env-file .env generate --out work/person --steps parts,check --only hair_front --force
+```
+
+途中で止まったら同じコマンドを再実行します。既存の画像は省略します。別の絵を作るときは別の作業ディレクトリを指定してください。`--force` は選択した工程の既存出力も作り直します。`--only` は抽出レイヤーを絞るので、母版を保持するには `--steps` も併用します。
+
+## 検証する
+
+```sh
+cargo test --release --locked --manifest-path server/Cargo.toml
+uv run --project tools/shigusa-gen python -m unittest discover -s tools/shigusa-gen/tests
+```
+
+次はローカルのサーバーを起動した状態で実行します。自動テストはすべて生成APIを呼びません。
+
+```sh
+uv run tools/verification/stream.py ws://127.0.0.1:8090/ws
+uvx --from playwright playwright install chromium
+uv run tools/verification/browser.py --url http://127.0.0.1:8090/
+```
+
+既存のChromiumを使う場合は実行ファイルのパスを `CHROMIUM` に設定できます。操作時の画像は `work/browser/` に出力されます。基準画像の更新は、意図した変更を目視確認してから `server/` で `UPDATE_SHIGUSA_GOLDEN=1 cargo test --release --test golden` を実行します。
+
+[検証結果と設計上の判断](docs/013_results.md) に数値・調整内容・残る制約を記録しています。

@@ -1,0 +1,1012 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Shigusa</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: dark;
+      --mint: #84ead0;
+      --line: #353943;
+      --dim: #abb4c3;
+      --surface: #222630;
+      font:
+        14px/1.5 system-ui,
+        sans-serif;
+    }
+    body {
+      margin: 0;
+      color: #f1f3fa;
+      background: #14161c;
+    }
+    header,
+    section,
+    .row,
+    .switches,
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header {
+      height: 64px;
+      border-bottom: 1px solid var(--line);
+      padding: 0 26px;
+    }
+    header svg {
+      color: var(--mint);
+    }
+    h1 {
+      font-size: 18px;
+      letter-spacing: 0.02em;
+      margin: 0;
+      font-weight: 650;
+    }
+    #status {
+      margin-left: auto;
+      color: var(--dim);
+      font-size: 13px;
+    }
+    #status:before {
+      content: "";
+      display: inline-block;
+      margin: 0 8px 1px 0;
+      background: currentColor;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+    #status.live {
+      color: var(--mint);
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 368px;
+      max-width: 1560px;
+      margin: auto;
+    }
+    .stage {
+      height: calc(100dvh - 64px);
+      padding: 20px 24px;
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+      gap: 14px;
+    }
+    figure {
+      margin: 0;
+      display: grid;
+      place-items: center;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid #30343d;
+      border-radius: 14px;
+      background: #1c1e26;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      position: absolute;
+      inset: 0;
+    }
+    #stream {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      font:
+        12px ui-monospace,
+        monospace;
+      background: #11151ed9;
+      padding: 7px 10px;
+      border-radius: 6px;
+    }
+    #stream.full {
+      top: 10px;
+      bottom: auto;
+      left: 10px;
+      font-size: 10px;
+      padding: 4px 6px;
+    }
+    aside {
+      height: calc(100dvh - 64px);
+      overflow-y: auto;
+      border-left: 1px solid var(--line);
+      padding: 0 22px 24px;
+    }
+    section {
+      align-items: stretch;
+      flex-direction: column;
+      padding: 19px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    h2,
+    summary {
+      font-size: 14px;
+      font-weight: 650;
+      margin: 0;
+    }
+    summary {
+      cursor: pointer;
+      padding: 16px 0;
+    }
+    details {
+      border-bottom: 1px solid var(--line);
+    }
+    .row {
+      justify-content: space-between;
+    }
+    label,
+    .caption {
+      font-size: 13px;
+      color: var(--dim);
+    }
+    label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    select,
+    button,
+    input[type="number"] {
+      background: var(--surface);
+      color: inherit;
+      border: 1px solid var(--line);
+      font: inherit;
+      border-radius: 7px;
+      padding: 8px;
+      min-width: 0;
+    }
+    button,
+    select,
+    input {
+      cursor: pointer;
+      accent-color: var(--mint);
+    }
+    button:hover,
+    select:hover {
+      border-color: var(--mint);
+    }
+    button[aria-pressed="true"] {
+      background: #24433f;
+      border-color: #539c8c;
+      color: var(--mint);
+    }
+    button {
+      font-size: 13px;
+    }
+    .actions {
+      gap: 6px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+    }
+    #expressions {
+      grid-template-columns: repeat(4, 1fr);
+    }
+    #mouths {
+      grid-template-columns: repeat(6, 1fr);
+    }
+    .switches {
+      flex-wrap: wrap;
+      justify-content: space-between;
+    }
+    .switches label {
+      color: #dee4ee;
+      cursor: pointer;
+    }
+    input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      margin: 0;
+    }
+    .pairs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .pairs label {
+      display: grid;
+      grid-template-columns: 1fr;
+    }
+    .pairs select,
+    .pairs input {
+      width: 100%;
+      color: #f3f5fc;
+    }
+    #metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px 16px;
+      font-variant-numeric: tabular-nums;
+    }
+    #metrics span {
+      font-size: 11px;
+      color: var(--dim);
+    }
+    #metrics strong {
+      display: block;
+      font-size: 14px;
+      font-weight: 550;
+      color: #f2f4fa;
+    }
+    #manual label,
+    #parts label {
+      margin-bottom: 9px;
+    }
+    #manual input {
+      width: 42%;
+    }
+    #manual output {
+      width: 38px;
+      text-align: right;
+    }
+    section[hidden] {
+      display: none;
+    }
+    #legs label {
+      display: grid;
+      grid-template-columns: 6.8em 1fr 3.4em;
+      font-variant-numeric: tabular-nums;
+    }
+    #legs input {
+      width: 100%;
+      min-width: 0;
+    }
+    #legs output {
+      text-align: right;
+    }
+    #walkStyle {
+      display: grid;
+      gap: 10px;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+    }
+    #walkStyle button {
+      padding: 5px 12px;
+    }
+    #walkStyle input {
+      margin: 0;
+    }
+    #legParams {
+      display: grid;
+      gap: 8px;
+    }
+    #reset, #home {
+      padding: 4px 12px;
+      color: var(--dim);
+    }
+    @media (max-width: 800px) {
+      main {
+        display: block;
+      }
+      header {
+        height: 52px;
+        padding: 0 14px;
+      }
+      .stage {
+        height: auto;
+        display: block;
+        padding: 10px 12px 0;
+      }
+      figure {
+        height: 52dvh;
+      }
+      #metrics {
+        margin: 10px 0;
+        gap: 6px;
+      }
+      #metrics strong {
+        font-size: 12px;
+      }
+      aside {
+        height: auto;
+        border: 0;
+        padding: 0 14px 16px;
+      }
+    }
+  </style>
+  <link rel="stylesheet" href="/generation.css" />
+  <header>
+    <svg
+      width="30"
+      height="30"
+      viewBox="0 0 32 32"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.2"
+      stroke-linecap="round"
+    >
+      <path
+        d="M3 11V7Q3 3 7 3H11 M21 3H25Q29 3 29 7V11 M29 21V25Q29 29 25 29H21 M11 29H7Q3 29 3 25V21 M11 12V14 M21 12V14 M11 20Q16 25 21 20"
+      />
+    </svg>
+    <h1>Shigusa</h1>
+    <span id="status">接続中</span>
+  </header>
+  <main>
+    <div class="stage">
+      <figure>
+        <canvas id="screen"></canvas><span id="stream">フレーム待機中</span>
+      </figure>
+      <div id="metrics"></div>
+    </div>
+    <aside>
+      <section>
+        <div class="row">
+          <h2>キャラクター</h2>
+          <button id="reset">表情をリセット</button>
+        </div>
+        <div id="characterRow">
+          <select id="character" aria-label="キャラクター"></select>
+          <button id="createCharacter" aria-haspopup="dialog">＋ 作成</button>
+        </div>
+        <div class="actions" id="modes"></div>
+      </section>
+      <section id="legs" hidden>
+        <div class="row">
+          <h2>歩行と脚の操作</h2>
+          <button id="home">立ち位置を戻す</button>
+        </div>
+        <div class="actions" id="gait"></div>
+        <div id="walkStyle" role="group" aria-label="歩き方">
+          <button id="standard">標準</button>
+          <input type="range" id="softness" aria-label="しなやかさ"
+            min="0" max="100" step="1" value="100" />
+          <button id="soft">しなやか</button>
+        </div>
+        <label>歩く速さ
+          <input type="range" id="speed" min="0.5" max="1.8" step="0.1" value="1" />
+          <output id="rate">1.0×</output>
+        </label>
+        <div id="legParams"></div>
+      </section>
+      <section>
+        <h2>表情</h2>
+        <div class="actions" id="expressions"></div>
+        <h2>口形</h2>
+        <div class="actions" id="mouths"></div>
+        <div class="switches" id="motion"></div>
+      </section>
+      <section>
+        <h2>配信設定</h2>
+        <div class="pairs">
+          <label>解像度<select id="size"></select></label>
+          <label
+            >フレームレート<input
+              type="number"
+              id="fps"
+              min="1"
+              max="120"
+              value="30"
+          /></label>
+          <label
+            >スレッド数<input
+              type="number"
+              id="threads"
+              min="1"
+              max="32"
+              value="1"
+          /></label>
+          <label>メッシュ間引き<select id="maxError"></select></label>
+        </div>
+        <div class="switches" id="features"></div>
+      </section>
+      <details>
+        <summary>画角とパラメーター</summary>
+        <div id="manual"></div>
+      </details>
+      <details>
+        <summary>パーツの表示</summary>
+        <div id="parts"></div>
+      </details>
+    </aside>
+  </main>
+  <dialog id="creator" aria-labelledby="creatorTitle">
+    <div class="row">
+      <h2 id="creatorTitle">キャラクターを作成</h2>
+      <button type="button" id="creatorClose" aria-label="閉じる">×</button>
+    </div>
+    <form id="createForm">
+      <div id="createFields">
+        <div class="pairs">
+          <label>キャラクター名
+            <input id="newName" maxlength="48" placeholder="例　ひなた" required />
+          </label>
+          <label>種類
+            <select id="newPreset">
+              <option value="human">人物（上半身）</option>
+              <option value="creature">生き物（全身）</option>
+            </select>
+          </label>
+        </div>
+        <div id="sourceTabs" role="group" aria-label="素材の作り方">
+          <button type="button" id="fromImage" aria-pressed="true">
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m3 17 5-5 4 4 3-3 6 6"/><circle cx="15" cy="8" r="1.5"/></svg>
+            一枚絵から
+          </button>
+          <button type="button" id="fromText" aria-pressed="false">
+            <svg viewBox="0 0 24 24"><path d="m4 17 13-13 3 3L7 20H4zM14 7l3 3M6 3v6M3 6h6m9 8v6m-3-3h6"/></svg>
+            プロンプトから
+          </button>
+        </div>
+        <div id="imagePanel">
+          <label id="dropZone">
+            <input type="file" id="sourceFile" accept="image/png,image/jpeg,image/webp" />
+            <img id="sourcePreview" alt="選択した一枚絵" hidden />
+            <svg id="uploadIcon" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+            <strong id="fileLabel">画像を選択、またはここにドロップ</strong>
+            <span>PNG・JPEG・WebP　10 MB まで</span>
+          </label>
+          <div class="caption">顔や体が隠れていない、1人の正面絵がおすすめです。</div>
+        </div>
+        <div id="promptPanel" hidden>
+          <label for="newPrompt">キャラクターの説明</label>
+          <textarea id="newPrompt" maxlength="2000" rows="5" placeholder="例　栗色のショートヘアに丸い眼鏡。水色のシャツを着た、穏やかな表情の女性。柔らかな水彩画風。"></textarea>
+          <div class="caption">髪型、服、表情、画風などを日本語で指定できます。</div>
+        </div>
+      </div>
+      <div id="jobPanel" role="status" hidden>
+        <strong id="jobTitle"></strong>
+        <progress id="jobProgress"></progress>
+        <div class="caption" id="jobDetail"></div>
+      </div>
+      <div id="paidFields">
+        <div id="accessField" hidden>
+          <label for="accessCode">生成用コード（別端末からの操作）</label>
+          <input id="accessCode" type="password" autocomplete="off" placeholder="サーバーに保存されたコード" />
+          <div class="caption">サーバーの work/generation/access-code.txt を参照してください。</div>
+        </div>
+        <div class="fee">
+          <strong>Gemini API を利用します</strong>
+          <p>入力と生成した画像を Google に送信します。過去の生成例は1体約2米ドルで、再試行でも料金が発生します。完成したキャラクターはこのサーバーの全員が選べます。</p>
+          <label><input id="paidConsent" type="checkbox" required />外部送信と課金を確認しました</label>
+        </div>
+      </div>
+      <div id="createError" role="alert" hidden></div>
+      <div class="row" id="createButtons">
+        <button type="button" id="createAnother" hidden>別の素材で作成</button>
+        <button type="submit" class="primary" id="startGeneration" disabled>生成を開始</button>
+        <button type="button" class="primary" id="viewGenerated" hidden>キャラクターを表示</button>
+      </div>
+    </form>
+  </dialog>
+  <script>
+    "use strict";
+    const $ = (id) => document.getElementById(id);
+    let decoded;
+    function decode(src, length) {
+      if (decoded?.length !== length) decoded = new Uint8Array(length);
+      const out = decoded;
+      let i = 0,
+        j = 0;
+      function extended(n) {
+        if (n === 15) {
+          let add;
+          do {
+            if (i >= src.length) throw Error("length");
+            add = src[i++];
+            n += add;
+          } while (add === 255);
+        }
+        return n;
+      }
+      while (i < src.length) {
+        const token = src[i++],
+          literal = extended(token >> 4);
+        if (i + literal > src.length || j + literal > length)
+          throw Error("literal");
+        out.set(src.subarray(i, i + literal), j);
+        i += literal;
+        j += literal;
+        if (i === src.length) break;
+        const offset = src[i++] | (src[i++] << 8);
+        const n = extended(token & 15) + 4;
+        if (!offset || offset > j || j + n > length) throw Error("match");
+        for (let k = 0; k < n; k++, j++) out[j] = out[j - offset];
+      }
+      if (j !== length) throw Error("size");
+      return out;
+    }
+    const canvas = $("screen"),
+      gl = canvas.getContext("webgl", { alpha: false, antialias: false });
+    if (!gl) {
+      $("status").textContent = "WebGL が必要です";
+      throw Error("WebGL unavailable");
+    }
+    const program = gl.createProgram();
+    function shader(type, code) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, code);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+        throw Error(gl.getShaderInfoLog(s));
+      gl.attachShader(program, s);
+    }
+    shader(
+      gl.VERTEX_SHADER,
+      `attribute vec2 p;
+varying vec2 uv;
+void main(){gl_Position=vec4(p,0.,1.);uv=vec2(0.5)+p*vec2(0.5,-0.5);}`,
+    );
+    shader(
+      gl.FRAGMENT_SHADER,
+      `precision highp float;
+varying vec2 uv;
+uniform sampler2D Y,U,V;
+void main(){
+ float y=1.164*(texture2D(Y,uv).r-16./255.);
+ float u=texture2D(U,uv).r-0.5,v=texture2D(V,uv).r-0.5;
+ gl_FragColor=vec4(y+1.596*v,y-0.392*u-0.813*v,y+2.017*u,1.);
+}`,
+    );
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+      throw Error(gl.getProgramInfoLog(program));
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+      gl.STATIC_DRAW,
+    );
+    const loc = gl.getAttribLocation(program, "p");
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    for (const [i, key] of Array.from("YUV").entries()) {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      for (const param of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
+        gl.texParameteri(gl.TEXTURE_2D, param, gl.LINEAR);
+      for (const param of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+        gl.texParameteri(gl.TEXTURE_2D, param, gl.CLAMP_TO_EDGE);
+      gl.uniform1i(gl.getUniformLocation(program, key), i);
+    }
+    let displayed = 0,
+      decodeMs = 0,
+      last = performance.now();
+    // Absorb small arrival-time variations without building a playback backlog.
+    const pending = [];
+    let nextFrame = 0, animation = null, period = 1000 / 30;
+    function flushFrames() {
+      pending.length = 0;
+      nextFrame = 0;
+      if (animation !== null) cancelAnimationFrame(animation);
+      animation = null;
+    }
+    function present(now) {
+      animation = null;
+      if (now + 0.5 < nextFrame) {
+        animation = requestAnimationFrame(present);
+        return;
+      }
+      if (!pending.length) {
+        // The deadline passed without a frame. Restart on the next arrival.
+        nextFrame = 0;
+        return;
+      }
+      if (now - nextFrame >= period) {
+        pending.splice(0, pending.length - 1);
+        nextFrame = now;
+      }
+      display(pending.shift());
+      // Carry fractional refresh intervals, e.g. 50 fps on a 60 Hz screen.
+      nextFrame += period;
+      animation = requestAnimationFrame(present);
+    }
+    function enqueue(buffer) {
+      if (pending.length === 2) pending.shift();
+      pending.push(buffer);
+      if (animation === null) animation = requestAnimationFrame(present);
+    }
+    let textureWidth = 0, textureHeight = 0;
+    function display(buffer) {
+      const header = new DataView(buffer);
+      if (buffer.byteLength < 16 || header.getUint32(0) !== 0x41564631) return;
+      const w = header.getUint16(8, true),
+        h = header.getUint16(10, true),
+        n = header.getUint32(12, true);
+      const flag = header.getUint8(4);
+      if (
+        flag > 1 ||
+        w > 2048 ||
+        h > 2048 ||
+        !w ||
+        !h ||
+        (w | h) & 1 ||
+        n !== w * h * 1.5
+      )
+        return;
+      const payload = new Uint8Array(buffer, 16);
+      const start = performance.now();
+      const data = flag ? decode(payload, n) : payload;
+      decodeMs += performance.now() - start;
+      if (data.length !== n) return;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        gl.viewport(0, 0, w, h);
+      }
+      let offset = 0;
+      for (let i = 0; i < 3; i++) {
+        const x = i ? w / 2 : w,
+          y = i ? h / 2 : h;
+        gl.activeTexture(gl.TEXTURE0 + i);
+        if (textureWidth !== w || textureHeight !== h)
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, x, y, 0,
+            gl.LUMINANCE, gl.UNSIGNED_BYTE, null);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, x, y, gl.LUMINANCE,
+          gl.UNSIGNED_BYTE, data.subarray(offset, offset + x * y));
+        offset += x * y;
+      }
+      textureWidth = w;
+      textureHeight = h;
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      displayed++;
+      const info =
+        w + " × " + h + "  /  I420  /  " + (flag ? "LZ4" : "RAW");
+      if ($("stream").textContent !== info) $("stream").textContent = info;
+    }
+    function stats(s) {
+      const now = performance.now(),
+        ms = (x) => x.toFixed(2) + " ms";
+      const values = {
+        配信: s.fps.toFixed(1) + " fps",
+        表示: ((displayed * 1000) / (now - last)).toFixed(1) + " fps",
+        CPU:
+          s.processCpuPercent == null
+            ? "—"
+            : s.processCpuPercent.toFixed(1) + " %",
+        破棄: s.dropped + " 枚",
+        変形: ms(s.deformMs),
+        描画: ms(s.rasterMs),
+        I420: ms(s.i420Ms),
+        "圧縮・格納": ms(s.packMs),
+        転送量: (s.bytesPerFrame / 1024).toFixed(1) + " KiB",
+        展開: ms(decodeMs / Math.max(1, displayed)),
+      };
+      $("metrics").replaceChildren();
+      for (const [key, val] of Object.entries(values)) {
+        const box = document.createElement("span"),
+          b = document.createElement("strong");
+        box.textContent = key;
+        b.textContent = val;
+        box.append(b);
+        $("metrics").append(box);
+      }
+      last = now;
+      displayed = decodeMs = 0;
+    }
+    let ws,
+      ready = false,
+      chosen = null,
+      mode = "pointer",
+      expression = "neutral",
+      mouth = null;
+    const motion = { autoBlink: true, breath: true, sway: true },
+      manual = {},
+      visibility = {},
+      view = {};
+    function send(type, fields = {}) {
+      if (ready && ws.readyState === 1)
+        ws.send(JSON.stringify({ type, ...fields }));
+    }
+    function check(parent, name, text, checked, onchange) {
+      const label = document.createElement("label"),
+        input = document.createElement("input");
+      input.type = "checkbox";
+      input.id = name;
+      input.checked = checked;
+      input.onchange = () => onchange(input.checked);
+      label.append(input, text);
+      $(parent).append(label);
+    }
+    for (const [name, text] of Object.entries({
+      autoBlink: "まばたき",
+      breath: "呼吸",
+      sway: "揺れ",
+    })) {
+      check("motion", name, text, true, (v) => {
+        motion[name] = v;
+        send("motion", motion);
+      });
+    }
+    function configure() {
+      const width = Number($("size").value);
+      for (const id of ["fps", "threads"]) {
+        const input = $(id);
+        input.value = Math.min(
+          +input.max,
+          Math.max(1, Math.round(+input.value)),
+        );
+      }
+      flushFrames();
+      period = 1000 / +$("fps").value;
+      send("config", {
+        width,
+        height: (width * 4) / 3,
+        fps: +$("fps").value,
+        threads: +$("threads").value,
+        simd: $("simd").checked,
+        maxError: +$("maxError").value,
+        compression: $("lz4").checked ? "lz4" : "none",
+      });
+    }
+    for (const w of [432, 648, 864, 1296])
+      $("size").add(new Option(w + " × " + (w * 4) / 3, w, false, w === 648));
+    for (const n of [0, 0.1, 0.25, 0.5])
+      $("maxError").add(
+        new Option(n ? n + " px" : "オフ", n, false, n === 0.25),
+      );
+    for (const id of ["size", "fps", "threads", "maxError"])
+      $(id).onchange = configure;
+    check("features", "simd", "SIMD", true, configure);
+    check("features", "lz4", "LZ4 圧縮", true, configure);
+    function buttons(parent, keys, labels, selected, callback) {
+      const box = $(parent);
+      box.replaceChildren();
+      for (const k of keys) {
+        const b = document.createElement("button");
+        b.textContent = labels[k] || k;
+        b.dataset.key = k;
+        b.setAttribute("aria-pressed", k === selected);
+        b.onclick = () => {
+          for (const x of box.children) x.setAttribute("aria-pressed", x === b);
+          callback(k);
+        };
+        box.append(b);
+      }
+    }
+    buttons(
+      "modes",
+      ["pointer", "demo", "manual"],
+      { pointer: "追従", demo: "デモ", manual: "手動" },
+      mode,
+      (value) => {
+        mode = value;
+        send("mode", { value });
+      },
+    );
+    function clear(obj) {
+      for (const key of Object.keys(obj)) delete obj[key];
+    }
+    const legNames = {
+      legL: "画面左・前後", kneeL: "画面左・膝",
+      legR: "画面右・前後", kneeR: "画面右・膝",
+    };
+    let gait = "stop";
+    function showGait(action) {
+      gait = action;
+      for (const b of $("gait").children)
+        b.setAttribute("aria-pressed", b.dataset.key === gait);
+      for (const input of $("legParams").querySelectorAll("input"))
+        input.disabled = gait !== "stop";
+    }
+    function resetLegs() {
+      showGait("stop");
+      for (const id of Object.keys(legNames)) delete manual[id];
+    }
+    function walkOptions() {
+      return { speed: +$("speed").value, softness: +$("softness").value / 100 };
+    }
+    function styleWalk(value) {
+      $("softness").value = value;
+      $("standard").setAttribute("aria-pressed", value === 0);
+      $("soft").setAttribute("aria-pressed", value === 100);
+      $("softness").setAttribute("aria-valuetext", "しなやかさ " + value + "%");
+      send("walk", { softness: value / 100 });
+    }
+    $("standard").onclick = () => styleWalk(0);
+    $("soft").onclick = () => styleWalk(100);
+    $("softness").oninput = () => styleWalk(+$("softness").value);
+    styleWalk(+$("softness").value);
+    $("speed").oninput = () => {
+      const speed = +$("speed").value;
+      $("rate").value = speed.toFixed(1) + "×";
+      send("walk", { speed });
+    };
+    buttons("gait", ["stop", "walk", "forward"],
+      { stop: "停止", walk: "その場歩行", forward: "前進（6歩）" },
+      gait, (action) => {
+        showGait(action);
+        send("walk", { action, ...walkOptions() });
+      });
+    $("character").onchange = () => {
+      chosen = $("character").value;
+      resetLegs();
+      $("legs").hidden = true;
+      clear(view);
+      clear(visibility);
+      send("character", { id: chosen });
+    };
+    function slider(id, min, max, value, change) {
+      const label = document.createElement("label"),
+        input = document.createElement("input"),
+        output = document.createElement("output");
+      input.type = "range";
+      input.min = min;
+      input.max = max;
+      input.step = 0.01;
+      input.value = value;
+      input.oninput = () => {
+        output.value = (+input.value).toFixed(2);
+        change(+input.value);
+      };
+      output.value = value.toFixed(2);
+      input.id = "param-" + id;
+      label.append(legNames[id] ?? id, input, output);
+      $(legNames[id] ? "legParams" : "manual").append(label);
+    }
+    function controls(m) {
+      $("legs").hidden = !m.canWalk;
+      $("stream").classList.toggle("full", !!m.canWalk);
+      $("character").replaceChildren(
+        ...m.characters.map(
+          (c) => new Option(c.name, c.id, false, c.id === chosen),
+        ),
+      );
+      $("parts").replaceChildren();
+      for (const p of m.parts)
+        check(
+          "parts",
+          "part-" + p.id,
+          p.id,
+          visibility[p.id] ?? p.visible,
+          (visible) => {
+            visibility[p.id] = visible;
+            send("part", { id: p.id, visible });
+          },
+        );
+      function sliders() {
+        $("manual").replaceChildren();
+        $("legParams").replaceChildren();
+        for (const id of ["zoom", "panX", "panY"])
+          slider(
+            id,
+            id === "zoom" ? 0.2 : -2,
+            id === "zoom" ? 4 : 2,
+            view[id] ?? m.view[id],
+            (value) => {
+              view[id] = value;
+              send("view", view);
+            },
+          );
+        for (const p of m.params)
+          slider(p.id, p.min, p.max, manual[p.id] ?? p.default, (value) => {
+            manual[p.id] = value;
+            send("param", { id: p.id, value });
+          });
+        showGait(gait);
+      }
+      function presets() {
+        buttons(
+          "expressions",
+          m.expressions,
+          {
+            neutral: "通常",
+            smile: "笑顔",
+            surprised: "驚き",
+            angry: "怒り",
+            sad: "悲しみ",
+            sleepy: "眠気",
+            wink: "ウィンク",
+          },
+          expression,
+          (id) => {
+            for (const k of Object.keys(manual))
+              if (/^(eye|brow|mouth)/.test(k)) delete manual[k];
+            expression = id;
+            mouth = null;
+            send("expression", { id });
+            presets();
+            sliders();
+          },
+        );
+        buttons(
+          "mouths",
+          m.mouthShapes,
+          { rest: "閉", a: "あ", i: "い", u: "う", e: "え", o: "お" },
+          mouth,
+          (id) => {
+            for (const k of Object.keys(manual))
+              if (k.startsWith("mouth")) delete manual[k];
+            mouth = id;
+            send("mouthShape", { id });
+            sliders();
+          },
+        );
+      }
+      $("home").onclick = () => {
+        resetLegs();
+        send("walk", { action: "reset" });
+        sliders();
+      };
+      $("reset").onclick = () => {
+        clear(manual);
+        resetLegs();
+        expression = "neutral";
+        mouth = null;
+        send("reset");
+        presets();
+        sliders();
+      };
+      sliders();
+      presets();
+    }
+    let lastPointer = -Infinity,
+      point = { x: 0, y: 0 };
+    window.onpointermove = (e) => {
+      const now = performance.now();
+      if (now - lastPointer < 33) return;
+      lastPointer = now;
+      point = {
+        x: (2 * e.clientX) / innerWidth - 1,
+        y: 1 - (2 * e.clientY) / innerHeight,
+      };
+      send("pointer", point);
+    };
+    function connect() {
+      ready = false;
+      ws = new WebSocket(
+        (location.protocol === "https:" ? "wss://" : "ws://") +
+          location.host +
+          "/ws",
+      );
+      ws.binaryType = "arraybuffer";
+      ws.onmessage = (e) => {
+        if (typeof e.data !== "string") {
+          enqueue(e.data);
+          return;
+        }
+        const m = JSON.parse(e.data);
+        if (m.type === "stats") {
+          stats(m);
+          return;
+        }
+        if (m.type === "walk" && m.character === chosen) showGait(m.action);
+        if (m.type !== "hello") return;
+        flushFrames();
+        if (!ready) {
+          ready = true;
+          last = performance.now();
+          displayed = decodeMs = 0;
+          $("status").textContent = "配信中";
+          $("status").className = "live";
+          if (!m.characters.some((c) => c.id === chosen)) {
+            chosen = m.character;
+            resetLegs();
+            clear(view);
+            clear(visibility);
+          }
+          if (chosen !== m.character) send("character", { id: chosen });
+          if (gait !== "stop")
+            send("walk", { action: gait, ...walkOptions() });
+          configure();
+          send("motion", motion);
+          send("mode", { value: mode });
+          send("pointer", point);
+          send("expression", { id: expression });
+          if (mouth) send("mouthShape", { id: mouth });
+          for (const [id, value] of Object.entries(manual))
+            send("param", { id, value });
+          for (const [id, visible] of Object.entries(visibility))
+            send("part", { id, visible });
+          send("view", view);
+        }
+        if (m.character === chosen) controls(m);
+      };
+      ws.onclose = () => {
+        flushFrames();
+        ready = false;
+        $("status").className = "";
+        $("status").textContent = "再接続中";
+        setTimeout(connect, 1000);
+      };
+    }
+    connect();
+  </script>
+  <script src="/generation.js"></script>
+</html>

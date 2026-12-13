@@ -1,0 +1,187 @@
+{
+  "design": "Draw an original character: {description}. Standing, facing the viewer squarely, centred, with a small margin on every side. Fully transparent background, no text, no ground shadow.",
+  "human": "Redraw this character as a clean rigging base sheet. Keep the same character, art style, colours, line quality and outfit as the input image. Front-facing view, head perfectly upright with no tilt (both eyes at the same height), symmetric neutral pose, looking straight at the viewer, both eyes fully open, mouth closed with a neutral expression. Both arms hang straight down, held slightly away from the torso so they do not overlap the body. Nothing covers the face, hair or torso: no hands, props, text or effects. Bust shot: frame the character from the top of the hair down to just below the chest, centred horizontally, with a small margin above the hair and the face about one third of the canvas width. The body and arms are cut off by the bottom edge of the canvas; do not draw the waist, hips or hands. Flat, even lighting. Fully transparent background with crisp silhouette edges: no outline glow, no drop shadow, no ground shadow.",
+  "creature": "Redraw this character as a clean rigging base sheet. Keep the same character, art style, colours, line quality and proportions as the input image. Full body, standing upright and facing the viewer squarely, head upright with no tilt (both eyes at the same height), symmetric neutral pose, looking straight at the viewer, both eyes fully open, mouth closed with a neutral expression. Both arms hang at the sides, held away from the body so that their outlines are clearly visible. Nothing covers the face or the body: no props, text or effects. Frame the whole character from the top of the ears to the feet, centred horizontally, with a small margin on every side. Flat, even lighting. Fully transparent background with crisp silhouette edges: no outline glow, no drop shadow, no ground shadow.",
+  "variant": "Edit this character rigging base sheet: {change}. Every other pixel must stay identical: same pose, position, scale, colours, hair and face outline. Do not shift, re-center, crop or redraw anything outside the edited area. Keep the fully transparent background.",
+  "extract": "This image is a character rigging base sheet. Extract ONLY {target}, as one full-canvas layer on a fully transparent background. Keep it at its EXACT original pixel coordinates and scale: do not move, re-center, enlarge, crop or restyle it, and do not change its colours, line art or shading. Everything else must be fully transparent. {completion}",
+  "plain": "Include only pixels that belong to this part; do not include neighbouring parts.",
+  "hidden": "Where this part is hidden behind {occluders}, paint in the hidden area so the part is complete, continuing its existing colours and shading. The pixels of this part that are already visible must stay unchanged.",
+  "changes": {
+    "eyes_closed": "close both eyes naturally: relaxed closed eyelids, with the lash line resting where the lower eyelid is, and no eye white or iris visible",
+    "mouth_open": "open the mouth as when saying 'ah': a medium-open mouth showing the mouth interior (teeth and tongue only if this art style draws them), while the jaw line and chin stay exactly where they are"
+  },
+  "layers": {
+    "human": {
+      "hair_back": {
+        "source": "master",
+        "required": true,
+        "target": "the back hair: all hair that lies behind the head, neck and shoulders, including long hair hanging behind the body",
+        "completion": "Where this part is hidden behind the head, neck and body, paint in the hidden area so the part is complete, continuing its existing colours and shading. The pixels of this part that are already visible must stay unchanged."
+      },
+      "neck": {
+        "source": "master",
+        "required": false,
+        "target": "the bare neck skin, from under the chin down to the collarbone",
+        "completion": "Where this part is hidden behind the chin, the hair and the collar, paint in the hidden area so the part is complete, continuing its existing colours and shading. The pixels of this part that are already visible must stay unchanged."
+      },
+      "arms": {
+        "source": "master",
+        "required": false,
+        "target": "both arms as far as they are in frame, including their sleeves",
+        "completion": "Where this part is hidden behind the torso or the hair, paint in the hidden area so the part is complete, continuing its existing colours and shading. The pixels of this part that are already visible must stay unchanged."
+      },
+      "torso": {
+        "source": "master",
+        "required": true,
+        "target": "the torso: the upper-body clothing, shoulders and chest, without the arms, the neck skin and the hair",
+        "completion": "Where this part is hidden behind the arms, the hair or the chin, paint in the hidden area so the part is complete, continuing its existing colours and shading. The pixels of this part that are already visible must stay unchanged."
+      },
+      "ears": {
+        "source": "master",
+        "required": false,
+        "target": "both ears and nothing else",
+        "completion": "Where this part is hidden behind the hair, paint in the hidden area so the part is complete, continuing its existing colours and shading. The pixels of this part that are already visible must stay unchanged."
+      },
+      "face": {
+        "source": "master",
+        "required": true,
+        "target": "the bare head skin base: the face and head shape as plain skin, ending at the jaw line and chin, with NO neck, shoulders, eyes, eyebrows, eyelashes, nose mark, mouth, hair or ears",
+        "completion": "Paint smooth skin, matching the surrounding skin tone and shading, where the eyes, eyebrows, nose mark, mouth and hair were, so the head shape is complete up to the top of the skull. The face outline and the visible skin must stay unchanged, including cheek blush, skin shading and any moles or face marks. Everything below the jaw line and chin (the neck and the body) must be fully transparent."
+      },
+      "nose": {
+        "source": "master",
+        "required": false,
+        "target": "the nose mark only (the small nose line or shading), nothing else",
+        "completion": null
+      },
+      "mouth_open": {
+        "source": "mouth_open",
+        "required": true,
+        "target": "the open mouth only: the lip line, mouth interior, teeth and tongue",
+        "completion": null
+      },
+      "eye_white": {
+        "source": "master",
+        "required": true,
+        "target": "the whites of both eyes (sclera) only, without irises, pupils, eyelashes or eyelid lines",
+        "completion": "Paint the eye-white colour where the irises and pupils were, so each eye white is one complete shape."
+      },
+      "eye_line": {
+        "source": "master",
+        "required": true,
+        "target": "the eyelashes and eyelid lines of both open eyes only (upper and lower lash lines), without the eye whites and irises",
+        "completion": null
+      },
+      "iris": {
+        "source": "master",
+        "required": true,
+        "target": "the irises and pupils of both eyes only, including their highlights",
+        "completion": "Complete each iris as a full round shape where it is covered by the eyelids."
+      },
+      "brows": {
+        "source": "master",
+        "required": true,
+        "target": "both eyebrows only",
+        "completion": "Where this part is hidden behind the front hair, paint in the hidden area so the part is complete, continuing its existing colours and shading. The pixels of this part that are already visible must stay unchanged."
+      },
+      "hair_side": {
+        "source": "master",
+        "required": false,
+        "target": "the side hair: the left and right side locks that hang down in front of the ears and shoulders, each from its root at the temple to its tip, without the bangs and without the hair behind the shoulders",
+        "completion": "Where this part is hidden behind the bangs at the temples, paint in the hidden area so the part is complete, continuing its existing colours and shading. The pixels of this part that are already visible must stay unchanged."
+      },
+      "hair_front": {
+        "source": "master",
+        "required": true,
+        "target": "the front hair: the bangs and the hair on the top and front of the head, WITHOUT the long side locks that hang down in front of the ears and shoulders",
+        "completion": "Cut the side locks off where they leave the head, at about ear height, with a soft edge. The remaining hair must stay unchanged."
+      },
+      "mouth_closed": {
+        "source": "master",
+        "required": true,
+        "target": "the closed mouth only (the mouth line)",
+        "completion": null
+      },
+      "eye_closed": {
+        "source": "eyes_closed",
+        "required": true,
+        "target": "the closed eyes only: the closed eyelid and lash lines of both eyes",
+        "completion": null
+      }
+    },
+    "creature": {
+      "arms": {
+        "source": "master",
+        "required": false,
+        "target": "both arms (or front paws, flippers or wings) with their hands, and nothing else",
+        "completion": "Where this part is hidden behind the body, paint in the hidden area so the part is complete, continuing its existing colours and shading. The pixels of this part that are already visible must stay unchanged."
+      },
+      "body": {
+        "source": "master",
+        "required": true,
+        "target": "the body below the head: the torso, belly, legs, feet and tail, WITHOUT the head, the ears and the arms",
+        "completion": "Where this part is hidden behind the head or the arms, paint in the hidden area so the part is complete, continuing its existing colours and shading. The pixels of this part that are already visible must stay unchanged. In particular, continue the top of the body up behind the head, so that the body is one complete rounded shape."
+      },
+      "ears": {
+        "source": "master",
+        "required": false,
+        "target": "both ears (or horns) on the head and nothing else",
+        "completion": "Where this part is hidden behind the head, paint in the hidden area so the part is complete, continuing its existing colours and shading. The pixels of this part that are already visible must stay unchanged."
+      },
+      "head": {
+        "source": "master",
+        "required": true,
+        "target": "the bare head base: the head shape with its fur or skin colours and markings, with NO eyes, eyebrows, nose, mouth, ears, arms or body",
+        "completion": "Paint the surrounding fur or skin colour, with matching shading, where the eyes, eyebrows, nose and mouth were, so the head is a complete blank shape. Where the head is hidden behind the body or the arms, complete its outline. The head outline and its visible colours and markings must stay unchanged. The body below the head must be fully transparent."
+      },
+      "nose": {
+        "source": "master",
+        "required": false,
+        "target": "the nose only, nothing else",
+        "completion": null
+      },
+      "mouth_open": {
+        "source": "mouth_open",
+        "required": true,
+        "target": "the open mouth only: its outline, the mouth interior, teeth and tongue",
+        "completion": null
+      },
+      "eye_white": {
+        "source": "master",
+        "required": false,
+        "target": "the whites of both eyes only, without irises, pupils or eyelid lines",
+        "completion": "Paint the eye-white colour where the irises and pupils were, so each eye white is one complete shape."
+      },
+      "eye_line": {
+        "source": "master",
+        "required": false,
+        "target": "the eyelid lines and outlines of both open eyes only, without the eye whites and irises",
+        "completion": null
+      },
+      "iris": {
+        "source": "master",
+        "required": true,
+        "target": "the irises and pupils of both eyes only, including their highlights",
+        "completion": "Complete each iris as a full round shape where it is covered by the eyelids."
+      },
+      "brows": {
+        "source": "master",
+        "required": false,
+        "target": "both eyebrows only",
+        "completion": null
+      },
+      "mouth_closed": {
+        "source": "master",
+        "required": true,
+        "target": "the closed mouth only (the mouth line, with any fangs that show)",
+        "completion": null
+      },
+      "eye_closed": {
+        "source": "eyes_closed",
+        "required": true,
+        "target": "the closed eyes only: the closed eyelid lines of both eyes",
+        "completion": null
+      }
+    }
+  }
+}

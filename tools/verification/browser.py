@@ -1,0 +1,118 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["playwright"]
+# ///
+"""Exercise a local viewer and capture the 10.8 visual checks."""
+
+import argparse
+import os
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+
+def run(page, url, out):
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(url)
+    page.wait_for_selector("#metrics strong", timeout=10000)
+    assert page.title() == "Shigusa"
+    assert page.locator("h1").inner_text() == "Shigusa"
+    page.screenshot(path=out / "viewer.png")
+
+    # Verify both sources and the cost gate without submitting a paid request.
+    page.click("#createCharacter")
+    page.fill("#newName", "画面テスト")
+    sample = Path(__file__).resolve().parents[2] / "server/assets/akari/preview.png"
+    page.set_input_files("#sourceFile", sample)
+    page.wait_for_function("document.getElementById('sourcePreview').naturalWidth > 0")
+    assert page.is_disabled("#startGeneration")
+    page.screenshot(path=out / "upload.png")
+    page.click("#fromText")
+    page.fill("#newPrompt", "白いシャツの人物")
+    assert page.is_hidden("#imagePanel") and page.is_disabled("#startGeneration")
+    page.screenshot(path=out / "prompt.png")
+    page.click("#creatorClose")
+
+    def capture(name, delay=600):
+        page.wait_for_timeout(delay)
+        page.locator("canvas").screenshot(path=out / f"{name}.png")
+
+    def press(key):
+        page.locator(f'button[data-key="{key}"]').click()
+
+    for x in [0, 1279]:
+        page.mouse.move(x, 440)
+        capture(f"edge{x}")
+    page.mouse.move(0, 440)
+    for i in range(3):
+        capture(f"sway{i}", [90, 220, 900][i])
+    press("manual")
+    page.uncheck("#autoBlink")
+    for key in [
+        "neutral",
+        "smile",
+        "surprised",
+        "angry",
+        "sad",
+        "sleepy",
+        "wink",
+        "neutral",
+        "a",
+        "o",
+    ]:
+        press(key)
+        capture(key)
+    page.click("#reset")
+    press("demo")
+    for i in range(4):
+        capture(f"demo{i}", 460)
+    for w in [432, 648, 864, 1296]:
+        page.select_option("#size", str(w))
+        page.wait_for_function(f"document.querySelector('canvas').width==={w}")
+        capture(f"size{w}", 200)
+    page.select_option("#size", "432")
+    page.uncheck("#lz4")
+    page.uncheck("#simd")
+    page.fill("#threads", "3")
+    page.press("#threads", "Enter")
+    page.select_option("#maxError", "0")
+    page.wait_for_function(
+        "document.querySelector('#stream').textContent.includes('RAW')"
+    )
+    page.evaluate("ws.close()")
+    page.wait_for_function("!ready")
+    page.wait_for_function(
+        "ready && displayed>1 && canvas.width===432 && $('stream').textContent.includes('RAW')"
+    )
+    print(page.locator("#metrics").inner_text())
+    if page.locator("#character option").count() > 1:
+        page.select_option("#character", index=1)
+        page.wait_for_timeout(500)
+        capture("second")
+    page.set_viewport_size({"width": 390, "height": 840})
+    page.screenshot(path=out / "mobile.png", full_page=True)
+    assert page.evaluate("document.body.scrollWidth<=innerWidth")
+    page.click("#createCharacter")
+    page.click("#fromImage")
+    page.screenshot(path=out / "mobile-creator.png")
+    assert page.evaluate("$('creator').scrollWidth <= $('creator').clientWidth")
+    assert not errors, errors
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--url", default="http://localhost:8090/")
+    p.add_argument("--out", type=Path, default=Path("work/browser"))
+    args = p.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(
+            executable_path=os.getenv("CHROMIUM"), args=["--enable-unsafe-swiftshader"]
+        )
+        run(
+            browser.new_page(viewport={"width": 1280, "height": 880}),
+            args.url,
+            args.out,
+        )
+        browser.close()

@@ -1,0 +1,18 @@
+[package]
+name = "shigusa"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.7", features = ["ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros","net","sync","time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_path_to_error = "0.1"
+lz4_flex = "0.11"
+rand = "0.8"
+rayon = "1"
+png = "0.17"
+libc = "0.2"
+clap = { version = "4", features = ["derive"] }

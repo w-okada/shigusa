@@ -1,0 +1,240 @@
+use anyhow::{Context, Result, bail, ensure};
+use clap::{Parser, Subcommand};
+use shigusa::{animator::*, avatar::*, deform::deform, i420, params::*, raster::*, server::*};
+use std::{
+    path::{Path, PathBuf},
+    time::Instant,
+};
+
+#[derive(Parser)]
+#[command(
+    version,
+    about = "Shigusa — CPU-based 2D avatar animation and streaming"
+)]
+struct Cli {
+    #[arg(long, global = true, default_value = "assets")]
+    assets: PathBuf,
+    #[command(subcommand)]
+    command: Command,
+}
+#[derive(Subcommand)]
+enum Command {
+    Serve {
+        /// IP address to listen on. Use 127.0.0.1 for local access only.
+        #[arg(long, default_value = "0.0.0.0")]
+        host: std::net::IpAddr,
+        #[arg(long, default_value_t = 8090)]
+        port: u16,
+        /// Project root containing tools/shigusa-gen, work and optional .env.
+        #[arg(long)]
+        project_root: Option<PathBuf>,
+    },
+    Bench {
+        #[arg(long)]
+        character: Option<String>,
+        #[arg(long, default_value_t = 300)]
+        frames: usize,
+        #[arg(long)]
+        width: Option<usize>,
+        #[arg(long)]
+        threads: Option<usize>,
+        #[arg(long)]
+        fps: Option<usize>,
+        #[arg(long)]
+        spin: bool,
+        #[arg(long)]
+        no_simd: bool,
+        #[arg(long)]
+        no_cull: bool,
+        #[arg(long, default_value_t = 0.25)]
+        max_error: f32,
+    },
+    Snapshot {
+        #[arg(long)]
+        character: Option<String>,
+        #[arg(long, default_value = "snapshot.png")]
+        out: PathBuf,
+        #[arg(long, default_value_t = 648)]
+        width: usize,
+        #[arg(long)]
+        height: Option<usize>,
+        #[arg(long, allow_negative_numbers = true)]
+        zoom: Option<f64>,
+        #[arg(long, allow_negative_numbers = true)]
+        pan_x: Option<f64>,
+        #[arg(long, allow_negative_numbers = true)]
+        pan_y: Option<f64>,
+        #[arg(long, default_value_t = 0.25)]
+        max_error: f32,
+        params: Vec<String>,
+    },
+}
+fn assets(path: &Path) -> Result<Vec<Avatar>> {
+    let mut cast = Vec::new();
+    for entry in std::fs::read_dir(path)? {
+        let dir = entry?.path();
+        if !dir.join("avatar.json").is_file() {
+            continue;
+        }
+        match load(&dir) {
+            Ok(a) => {
+                eprintln!("{} ({}) {} parts", a.id, a.name, a.parts.len());
+                cast.push(a)
+            }
+            Err(err) => eprintln!("skip {}: {err:#}", dir.display()),
+        }
+    }
+    cast.sort_by(|a, b| a.id.cmp(&b.id));
+    ensure!(!cast.is_empty(), "no avatars in {}", path.display());
+    Ok(cast)
+}
+fn select(cast: &[Avatar], id: Option<String>) -> Result<&Avatar> {
+    cast.iter()
+        .find(|a| id.as_ref().is_none_or(|id| &a.id == id))
+        .with_context(|| format!("unknown character {id:?}"))
+}
+fn height_for(a: &Avatar, w: usize) -> usize {
+    size((w as f64 * a.canvas.height as f64 / a.canvas.width as f64).round() as usize)
+}
+fn bench(a: &Avatar, s: Settings, frames: usize, fps: Option<usize>, spin: bool) {
+    let mut m = Animator::default();
+    m.mode = Mode::Demo;
+    m.auto_blink = false;
+    let mut sums = [0.; 3];
+    let mut deadline = Instant::now();
+    for _ in 0..frames {
+        let start = Instant::now();
+        let poses = deform(a, &m.step(1. / 30.));
+        let t1 = Instant::now();
+        let rgba = render(a, &poses, &[], s);
+        let t2 = Instant::now();
+        let _data = std::hint::black_box(i420::convert(&rgba, s.width, s.height));
+        for (sum, t) in sums.iter_mut().zip([t1 - start, t2 - t1, t2.elapsed()]) {
+            *sum += t.as_secs_f64() * 1000. / frames as f64
+        }
+        if let Some(fps) = fps {
+            pace(&mut deadline, fps, spin)
+        }
+    }
+    println!(
+        "{}x{} {} {} {} {:.4} {:.4} {:.4} {:.4}",
+        s.width,
+        s.height,
+        s.threads,
+        s.error,
+        fps.unwrap_or(0),
+        sums[0],
+        sums[1],
+        sums[2],
+        sums.iter().sum::<f64>()
+    );
+}
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+    let cast = assets(&cli.assets)?;
+    match cli.command {
+        Command::Serve {
+            host,
+            port,
+            project_root,
+        } => {
+            let root = project_root.unwrap_or_else(|| {
+                if Path::new("tools/shigusa-gen").is_dir() {
+                    ".".into()
+                } else {
+                    "..".into()
+                }
+            });
+            tokio::runtime::Runtime::new()?.block_on(serve(
+                cast,
+                (host, port).into(),
+                cli.assets.canonicalize()?,
+                root.canonicalize()?,
+            ))?
+        }
+        Command::Snapshot {
+            character,
+            out,
+            width,
+            height,
+            zoom,
+            pan_x,
+            pan_y,
+            max_error,
+            params,
+        } => {
+            let a = select(&cast, character)?;
+            let mut view = if zoom.is_none() && pan_y.is_none() {
+                View::for_avatar(a)
+            } else {
+                View::default()
+            };
+            if let Some(x) = zoom {
+                view.zoom = x.clamp(0.2, 4.)
+            }
+            if let Some(x) = pan_x {
+                view.pan_x = x.clamp(-2., 2.)
+            }
+            if let Some(x) = pan_y {
+                view.pan_y = x.clamp(-2., 2.)
+            }
+            let mut values = DEFAULT;
+            for param in params {
+                let (name, val) = param.split_once('=').context("use name=value")?;
+                let Some(i) = index(name) else {
+                    bail!("unknown or read-only parameter {name}")
+                };
+                let x: f64 = val.parse()?;
+                ensure!(x.is_finite(), "invalid {name}");
+                values[i] = x.clamp(min(i), 1.);
+            }
+            let width = size(width);
+            let height = height.map(size).unwrap_or_else(|| height_for(a, width));
+            let settings = Settings {
+                width,
+                height,
+                view,
+                error: max_error.clamp(0., 4.),
+                ..Settings::default()
+            };
+            let frame = render(a, &deform(a, &values), &[], settings);
+            save(&out, width, height, &frame)?;
+        }
+        Command::Bench {
+            character,
+            frames,
+            width,
+            threads,
+            fps,
+            spin,
+            no_simd,
+            no_cull,
+            max_error,
+        } => {
+            ensure!(
+                frames > 0 && fps != Some(0),
+                "frames and fps must be positive"
+            );
+            let a = select(&cast, character)?;
+            println!("size threads error fps deformMs rasterMs i420Ms totalMs");
+            let widths = width.map_or(vec![432, 648, 864, 1296], |w| vec![size(w)]);
+            let counts = threads.map_or(vec![1, 2, 4, 8], |t| vec![t.clamp(1, 32)]);
+            for width in widths {
+                for &threads in &counts {
+                    let settings = Settings {
+                        width,
+                        height: height_for(a, width),
+                        threads,
+                        simd: !no_simd,
+                        cull: !no_cull,
+                        error: max_error.clamp(0., 4.),
+                        view: View::for_avatar(a),
+                        ..Settings::default()
+                    };
+                    bench(a, settings, frames, fps, spin);
+                }
+            }
+        }
+    }
+    Ok(())
+}

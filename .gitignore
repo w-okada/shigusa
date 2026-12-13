@@ -1,0 +1,12 @@
+target/
+.venv/
+__pycache__/
+.pytest_cache/
+work/
+server/assets/test/
+server/assets/.building/
+docs/html/
+.env
+.env.*
+!.env.example
+.ruff_cache/

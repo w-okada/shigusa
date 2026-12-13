@@ -1,0 +1,65 @@
+#characterRow { display: flex; gap: 8px; }
+#character { flex: 1; min-width: 0; }
+#createCharacter { color: var(--mint); border-color: #41685f; padding: 7px 12px; }
+#createCharacter:hover { background: #24433f; }
+#creator {
+  width: min(520px, 94vw);
+  max-height: 94dvh;
+  padding: clamp(15px, 4vw, 24px);
+  border: 1px solid #414654;
+  border-radius: 18px;
+  color: #f1f3fa;
+  background: #191c24;
+  box-shadow: 0 18px 72px #0007;
+}
+#creator::backdrop { background: #060811b8; }
+#creator [hidden] { display: none; }
+#creatorTitle { font-size: 18px; }
+#creatorClose { font-size: 24px; line-height: 1; padding: 4px 8px; color: var(--dim); background: none; border: 0; }
+#creator button:disabled { opacity: .45; cursor: default; }
+#createForm, #createFields, #paidFields, #jobPanel { display: grid; gap: 16px; min-width: 0; grid-template-columns: minmax(0,1fr); }
+#createForm { margin: 18px 0 0; }
+#creator .pairs { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+#creator .pairs label { grid-template-columns: minmax(0,1fr); }
+#creator input:not([type=checkbox],[type=file]), #creator textarea, #creator select {
+  padding: 10px;
+  border: 1px solid var(--line);
+  font: 14px/1.5 system-ui, sans-serif;
+  background: #12151d;
+  color: inherit;
+  border-radius: 8px;
+  width: 100%;
+  min-width: 0;
+}
+#creator input:not([type=checkbox],[type=file]), #creator textarea { cursor: text; color: #f1f3fa; }
+#creator select { color: #f1f3fa; }
+#creator textarea { resize: vertical; min-height: 115px; display: block; }
+#creator :focus-visible, #dropZone:focus-within { outline: 2px solid var(--mint); outline-offset: 2px; }
+#creator label[for] { margin-bottom: 6px; }
+#creator .caption { margin-top: 6px; font-size: 12px; overflow-wrap: anywhere; }
+#creator svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#sourceTabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#sourceTabs button { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 10px 3px; }
+#dropZone {
+  display: flex; flex-direction: column; justify-content: center;
+  min-height: 150px; padding: 13px; text-align: center; cursor: pointer;
+  position: relative; border-radius: 10px; background: #1f242d; border: 1px dashed #515c6d;
+}
+#dropZone:hover, #dropZone.drag { border-color: var(--mint); background: #212f30; }
+#sourceFile { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+#dropZone strong { font-weight: 550; color: #e8edf5; overflow-wrap: anywhere; }
+#dropZone svg { width: 28px; height: 28px; color: var(--mint); margin-bottom: 5px; }
+#sourcePreview { max-height: 132px; max-width: 100%; border-radius: 6px; }
+.fee { border-radius: 9px; background: var(--surface); padding: 14px; font-size: 13px; }
+.fee p { margin: 5px 0 12px; color: var(--dim); line-height: 1.65; }
+.fee label { color: #f1f3fa; justify-content: start; cursor: pointer; gap: 9px; }
+#jobPanel { border-radius: 9px; background: #222630; padding: 18px; gap: 9px; overflow-wrap: anywhere; }
+#jobPanel progress { accent-color: var(--mint); width: 100%; height: 10px; }
+#createError { color: #ffb7ac; font-size: 13px; }
+#createButtons { justify-content: end; }
+#creator .primary { background: var(--mint); color: #122724; padding: 10px 18px; border: 0; font-weight: 650; }
+#creator .primary:enabled:hover { background: #a6f6e3; }
+@media (max-width: 425px) {
+  #creator .pairs { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  #sourceTabs button { font-size: 12px; }
+}

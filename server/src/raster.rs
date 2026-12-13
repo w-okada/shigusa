@@ -1,0 +1,571 @@
+use crate::{
+    avatar::{Avatar, Level, Mesh, Part},
+    deform::Pose,
+};
+use serde::Serialize;
+pub const BG: u32 = 0xff261e1c;
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    pub zoom: f64,
+    pub pan_x: f64,
+    pub pan_y: f64,
+}
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            zoom: 1.,
+            pan_x: 0.,
+            pan_y: 0.,
+        }
+    }
+}
+impl View {
+    pub fn for_avatar(a: &Avatar) -> Self {
+        let Some(c) = &a.content else {
+            return Self::default();
+        };
+        let top = c.top / a.canvas.height as f64;
+        let bottom = c.bottom / a.canvas.height as f64;
+        let zoom = (if c.cut { 1.06 } else { 0.96 } - 0.04) / (bottom - top);
+        Self {
+            zoom,
+            pan_x: 0.,
+            pan_y: 1. - zoom - 2. * (0.04 - zoom * top),
+        }
+    }
+}
+#[derive(Clone, Copy)]
+pub struct Settings {
+    pub width: usize,
+    pub height: usize,
+    pub threads: usize,
+    pub simd: bool,
+    pub cull: bool,
+    pub error: f32,
+    pub view: View,
+    pub bg: u32,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            width: 648,
+            height: 864,
+            threads: 1,
+            simd: true,
+            cull: true,
+            error: 0.25,
+            view: View::default(),
+            bg: BG,
+        }
+    }
+}
+
+#[derive(Copy, Clone)]
+struct Vertex {
+    x: f32,
+    y: f32,
+    u: f32,
+    v: f32,
+}
+#[derive(Copy, Clone)]
+struct Bounds {
+    l: i32,
+    t: i32,
+    r: i32,
+    b: i32,
+}
+impl Bounds {
+    fn intersect(self, o: Self) -> Self {
+        Self {
+            l: self.l.max(o.l),
+            t: self.t.max(o.t),
+            r: self.r.min(o.r),
+            b: self.b.min(o.b),
+        }
+    }
+    fn empty(self) -> bool {
+        self.l >= self.r || self.t >= self.b
+    }
+}
+fn first(x: f32) -> i32 {
+    (x - 0.5).ceil() as i32
+}
+struct Surface<'a> {
+    vertices: Vec<Vertex>,
+    mesh: Mesh,
+    level: &'a Level,
+    opacity: u32,
+    bounds: Bounds,
+    step: (usize, usize),
+    rows: Vec<(i32, i32)>,
+}
+fn prepare<'a>(p: &'a Part, pose: &Pose, scale: f64, tx: f64, ty: f64, error: f32) -> Surface<'a> {
+    let base = &p.levels[0];
+    let density =
+        (base.width as f64 / (p.rect.w * scale)).max(base.height as f64 / (p.rect.h * scale));
+    let level = &p.levels[(density.log2().round() as usize).min(p.levels.len() - 1)];
+    // Validate before entering the AVX2 loop, including for programmatically
+    // constructed textures. This also bounds gather indices to signed i32.
+    assert!((1..=32768).contains(&level.width) && (1..=32768).contains(&level.height));
+    assert_eq!(level.pixels.len(), (level.width + 1) * (level.height + 1));
+    let mut bounds = Bounds {
+        l: i32::MAX,
+        r: i32::MIN,
+        t: i32::MAX,
+        b: i32::MIN,
+    };
+    let vertices: Vec<_> = pose
+        .vertices
+        .iter()
+        .zip(&p.uv)
+        .map(|(&[x, y], &[u, v])| {
+            let x = (x * scale + tx) as f32;
+            let y = (y * scale + ty) as f32;
+            bounds.l = bounds.l.min(first(x));
+            bounds.r = bounds.r.max(first(x));
+            bounds.t = bounds.t.min(first(y));
+            bounds.b = bounds.b.max(first(y));
+            Vertex {
+                x,
+                y,
+                u: u * level.width as f32 - 0.5,
+                v: v * level.height as f32 - 0.5,
+            }
+        })
+        .collect();
+    let step = choose_step(&vertices, p.mesh, error);
+    let rows = vertices
+        .chunks_exact(p.mesh.cols + 1)
+        .map(|row| {
+            row.iter().fold((i32::MAX, i32::MIN), |(lo, hi), v| {
+                (lo.min(first(v.y)), hi.max(first(v.y)))
+            })
+        })
+        .collect();
+    Surface {
+        vertices,
+        level,
+        mesh: p.mesh,
+        opacity: (pose.opacity * 256.).round() as u32,
+        bounds,
+        step,
+        rows,
+    }
+}
+
+const RB: u32 = 0x00ff00ff;
+#[inline(always)]
+fn mix(a: u32, b: u32, k: u32) -> u32 {
+    let pair = |a, b| (((a & RB) * (256 - k) + (b & RB) * k) >> 8) & RB;
+    pair(a, b) | (pair(a >> 8, b >> 8) << 8)
+}
+#[inline(always)]
+fn over(src: u32, dst: u32) -> u32 {
+    let inv = 255 - (src >> 24);
+    if inv == 0 {
+        return src;
+    }
+    let pair = |v| {
+        let t = (v & RB) * inv + 0x00800080;
+        ((t + ((t >> 8) & RB)) >> 8) & RB
+    };
+    src + pair(dst) + (pair(dst >> 8) << 8)
+}
+#[derive(Clone, Copy)]
+struct Axis {
+    base: f32,
+    dx: f32,
+    dy: f32,
+    inc: i64,
+    lo: i64,
+    hi: i64,
+}
+impl Axis {
+    fn start(self, x: f32, y: f32) -> i64 {
+        ((self.base + self.dx * x + self.dy * y) * 65536.) as i64
+    }
+}
+struct Span<'a> {
+    level: &'a Level,
+    u: Axis,
+    v: Axis,
+    k: u32,
+}
+impl Span<'_> {
+    #[inline(always)]
+    fn sample(&self, u: i64, v: i64) -> u32 {
+        let u = u.clamp(self.u.lo, self.u.hi) as usize;
+        let v = v.clamp(self.v.lo, self.v.hi) as usize;
+        let w = self.level.width + 1;
+        let i = (v >> 16) * w + (u >> 16);
+        let p = &self.level.pixels;
+        let (a, b, c, d) = (p[i], p[i + 1], p[i + w], p[i + w + 1]);
+        if a | b | c | d == 0 {
+            return 0;
+        }
+        let fx = ((u >> 8) & 255) as u32;
+        mix(mix(a, b, fx), mix(c, d, fx), ((v >> 8) & 255) as u32)
+    }
+}
+#[derive(PartialEq, Clone, Copy)]
+enum Pass {
+    Paint,
+    Mask,
+    Clipped,
+}
+struct Band<'a> {
+    rgba: &'a mut [u32],
+    stencil: Vec<u8>,
+    top: i32,
+    generation: u8,
+    settings: Settings,
+}
+impl Band<'_> {
+    fn triangle(&mut self, verts: [Vertex; 3], surface: &Surface, clip: Bounds, pass: Pass) {
+        let [a, b, c] = verts;
+        let start = first(a.y.min(b.y).min(c.y)).max(clip.t);
+        let end = first(a.y.max(b.y).max(c.y)).min(clip.b);
+        if start >= end {
+            return;
+        }
+        let (x1, y1, x2, y2) = (b.x - a.x, b.y - a.y, c.x - a.x, c.y - a.y);
+        let det = x1 * y2 - x2 * y1;
+        if det.abs() < 1e-6 {
+            return;
+        }
+        let axis = |p: f32, q: f32, r: f32, n: usize| {
+            let dx = ((q - p) * y2 - (r - p) * y1) / det;
+            let dy = ((r - p) * x1 - (q - p) * x2) / det;
+            let fixed = |x: f32| ((x * 65536.) as i64).clamp(0, ((n - 1) << 16) as i64);
+            Axis {
+                base: p,
+                dx,
+                dy,
+                inc: (dx * 65536.) as i64,
+                lo: fixed(p.min(q).min(r)),
+                hi: fixed(p.max(q).max(r)),
+            }
+        };
+        let span = Span {
+            level: surface.level,
+            u: axis(a.u, b.u, c.u, surface.level.width),
+            v: axis(a.v, b.v, c.v, surface.level.height),
+            k: surface.opacity,
+        };
+        let edges = [(a, b), (b, c), (c, a)].map(|(a, b)| {
+            let (l, h) = if (a.y, a.x) < (b.y, b.x) {
+                (a, b)
+            } else {
+                (b, a)
+            };
+            (
+                l.x,
+                l.y,
+                h.y,
+                if l.y == h.y {
+                    0.
+                } else {
+                    (h.x - l.x) / (h.y - l.y)
+                },
+            )
+        });
+        for row in start..end {
+            let yc = row as f32 + 0.5;
+            let (mut xl, mut xr) = (f32::INFINITY, f32::NEG_INFINITY);
+            for (x, y, max_y, slope) in edges {
+                if y <= yc && yc < max_y {
+                    let x = x + (yc - y) * slope;
+                    xl = xl.min(x);
+                    xr = xr.max(x)
+                }
+            }
+            let left = first(xl).max(clip.l);
+            let right = first(xr).min(clip.r);
+            if right <= left {
+                continue;
+            }
+            let x = left as f32 + 0.5 - a.x;
+            let mut u = span.u.start(x, yc - a.y);
+            let mut v = span.v.start(x, yc - a.y);
+            let offset = (row - self.top) as usize * self.settings.width + left as usize;
+            let count = (right - left) as usize;
+            let dst = &mut self.rgba[offset..offset + count];
+            let mask = &mut self.stencil[offset..offset + count];
+            #[cfg(target_arch = "x86_64")]
+            let done = if count >= 8
+                && pass == Pass::Paint
+                && self.settings.simd
+                && is_x86_feature_detected!("avx2")
+            {
+                // SAFETY: runtime feature check. The vector loop bounds both coordinates and writes.
+                unsafe { span.vector(dst, u, v) }
+            } else {
+                0
+            };
+            #[cfg(not(target_arch = "x86_64"))]
+            let done = 0;
+            u = u.saturating_add(span.u.inc.saturating_mul(done as i64));
+            v = v.saturating_add(span.v.inc.saturating_mul(done as i64));
+            for i in done..count {
+                if pass != Pass::Clipped || mask[i] == self.generation {
+                    let mut src = span.sample(u, v);
+                    if pass == Pass::Mask {
+                        if src >> 24 >= 128 {
+                            mask[i] = self.generation
+                        }
+                    } else if src >> 24 != 0 {
+                        if span.k != 256 {
+                            src = mix(0, src, span.k)
+                        }
+                        dst[i] = over(src, dst[i]);
+                    }
+                }
+                u = u.saturating_add(span.u.inc);
+                v = v.saturating_add(span.v.inc);
+            }
+        }
+    }
+    fn draw(&mut self, s: &Surface, clip: Bounds, pass: Pass) {
+        let clip = clip.intersect(s.bounds);
+        if clip.empty() {
+            return;
+        }
+        let Mesh { cols, rows } = s.mesh;
+        let (dx, dy) = s.step;
+        let at = |x, y| s.vertices[y * (cols + 1) + x];
+        for y in (0..rows).step_by(dy) {
+            let b = (y + dy).min(rows);
+            if s.rows[y].1.max(s.rows[b].1) <= clip.t || s.rows[y].0.min(s.rows[b].0) >= clip.b {
+                continue;
+            }
+            for x in (0..cols).step_by(dx) {
+                let r = (x + dx).min(cols);
+                if self.settings.cull
+                    && !(y..b).any(|j| s.level.occupied[j * cols + x..j * cols + r].contains(&true))
+                {
+                    continue;
+                }
+                let (tl, tr, bl, br) = (at(x, y), at(r, y), at(x, b), at(r, b));
+                self.triangle([tl, bl, tr], s, clip, pass);
+                self.triangle([tr, bl, br], s, clip, pass);
+            }
+        }
+    }
+    fn run(&mut self, surfaces: &[Surface], a: &Avatar, poses: &[Pose], visible: &[bool]) {
+        let w = self.settings.width;
+        let screen = Bounds {
+            l: 0,
+            t: self.top,
+            r: w as i32,
+            b: self.top + (self.rgba.len() / w) as i32,
+        };
+        let shown = |i: usize| visible.get(i).copied().unwrap_or(a.parts[i].visible);
+        for (i, s) in surfaces.iter().enumerate() {
+            if !shown(i) || poses[i].opacity < 1. / 255. {
+                continue;
+            }
+            let clip = screen.intersect(s.bounds);
+            if clip.empty() {
+                continue;
+            }
+            if let Some(j) = a.parts[i].clip {
+                if !shown(j) {
+                    continue;
+                }
+                if self.generation == 255 {
+                    self.stencil.fill(0);
+                    self.generation = 0
+                }
+                self.generation += 1;
+                self.draw(&surfaces[j], clip, Pass::Mask);
+                self.draw(s, clip, Pass::Clipped);
+            } else {
+                self.draw(s, clip, Pass::Paint)
+            }
+        }
+    }
+}
+pub fn render(a: &Avatar, poses: &[Pose], visible: &[bool], settings: Settings) -> Vec<u32> {
+    let Settings {
+        width,
+        height,
+        view,
+        bg,
+        ..
+    } = settings;
+    let w = width as f64;
+    let h = height as f64;
+    let cw = a.canvas.width as f64;
+    let ch = a.canvas.height as f64;
+    let scale = (w / cw).min(h / ch) * view.zoom;
+    let tx = (w * (1. + view.pan_x) - scale * cw) * 0.5;
+    let ty = (h * (1. - view.pan_y) - scale * ch) * 0.5;
+    let surfaces: Vec<_> = a
+        .parts
+        .iter()
+        .zip(poses)
+        .map(|(p, q)| prepare(p, q, scale, tx, ty, settings.error))
+        .collect();
+    let mut frame = vec![bg; width * height];
+    let draw = |top, rgba: &mut [u32]| {
+        Band {
+            top,
+            stencil: vec![0; rgba.len()],
+            rgba,
+            generation: 0,
+            settings,
+        }
+        .run(&surfaces, a, poses, visible);
+    };
+    if settings.threads <= 1 {
+        draw(0, &mut frame)
+    } else {
+        use rayon::prelude::*;
+        use std::sync::OnceLock;
+        static POOLS: [OnceLock<Option<rayon::ThreadPool>>; 32] = [const { OnceLock::new() }; 32];
+        let n = settings.threads.min(32);
+        let lines = height.div_ceil(n * 6).max(8);
+        let pool = POOLS[n - 1]
+            .get_or_init(|| rayon::ThreadPoolBuilder::new().num_threads(n).build().ok());
+        if let Some(pool) = pool {
+            pool.install(|| {
+                frame
+                    .par_chunks_mut(lines * width)
+                    .enumerate()
+                    .for_each(|(i, b)| draw((lines * i) as i32, b))
+            });
+        } else {
+            draw(0, &mut frame)
+        }
+    }
+    frame
+}
+
+#[cfg(target_arch = "x86_64")]
+impl Span<'_> {
+    #[target_feature(enable = "avx2")]
+    unsafe fn vector(&self, dst: &mut [u32], u: i64, v: i64) -> usize {
+        use std::arch::x86_64::*;
+        let n = dst.len() / 8 * 8;
+        // For very steep triangles, use the wider scalar accumulator.
+        for (start, inc) in [(u, self.u.inc), (v, self.v.inc)] {
+            if i32::try_from(start).is_err()
+                || i32::try_from(start.saturating_add(inc.saturating_mul(n as i64))).is_err()
+            {
+                return 0;
+            }
+        }
+        let splat = _mm256_set1_epi32;
+        let lanes = _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7);
+        let mask = splat(RB as i32);
+        let dup = |x| _mm256_or_si256(x, _mm256_slli_epi32::<16>(x));
+        let mix = |a, b, k| {
+            let k = dup(k);
+            let pair = |a, b| {
+                let a = _mm256_and_si256(a, mask);
+                let b = _mm256_and_si256(b, mask);
+                _mm256_srli_epi16::<8>(_mm256_add_epi16(
+                    _mm256_slli_epi16::<8>(a),
+                    _mm256_mullo_epi16(_mm256_sub_epi16(b, a), k),
+                ))
+            };
+            _mm256_or_si256(
+                pair(a, b),
+                _mm256_slli_epi16::<8>(pair(_mm256_srli_epi16::<8>(a), _mm256_srli_epi16::<8>(b))),
+            )
+        };
+        let coord = |axis: Axis, start: i64| {
+            _mm256_add_epi32(
+                splat(start as i32),
+                _mm256_mullo_epi32(lanes, splat(axis.inc as i32)),
+            )
+        };
+        let mut us = coord(self.u, u);
+        let mut vs = coord(self.v, v);
+        let clamp = |a: Axis, x| {
+            _mm256_min_epi32(splat(a.hi as i32), _mm256_max_epi32(splat(a.lo as i32), x))
+        };
+        let stride = splat((self.level.width + 1) as i32);
+        let weight = |x| _mm256_and_si256(_mm256_srli_epi32::<8>(x), splat(255));
+        for chunk in dst.chunks_exact_mut(8) {
+            let x = clamp(self.u, us);
+            let y = clamp(self.v, vs);
+            us = _mm256_add_epi32(us, splat((self.u.inc as i32).wrapping_mul(8)));
+            vs = _mm256_add_epi32(vs, splat((self.v.inc as i32).wrapping_mul(8)));
+            let index = _mm256_add_epi32(
+                _mm256_srli_epi32::<16>(x),
+                _mm256_mullo_epi32(_mm256_srli_epi32::<16>(y), stride),
+            );
+            // Coordinates are clamped to [0,n-1]. Each mip has a replicated right column
+            // and bottom row, so even the last gather is within the allocation.
+            let fetch = |idx| unsafe {
+                _mm256_i32gather_epi32::<4>(self.level.pixels.as_ptr().cast(), idx)
+            };
+            let row = |i| mix(fetch(i), fetch(_mm256_add_epi32(i, splat(1))), weight(x));
+            let mut src = mix(row(index), row(_mm256_add_epi32(index, stride)), weight(y));
+            if self.k != 256 {
+                src = mix(splat(0), src, splat(self.k as i32))
+            }
+            let inv = dup(_mm256_sub_epi32(splat(255), _mm256_srli_epi32::<24>(src)));
+            // Exactly eight u32 pixels in the mutable chunk, unaligned loads/stores.
+            let ptr = chunk.as_mut_ptr().cast();
+            let below = unsafe { _mm256_loadu_si256(ptr) };
+            let pair = |v| {
+                let t = _mm256_add_epi16(
+                    _mm256_mullo_epi16(_mm256_and_si256(v, mask), inv),
+                    splat(0x00800080),
+                );
+                _mm256_srli_epi16::<8>(_mm256_add_epi16(t, _mm256_srli_epi16::<8>(t)))
+            };
+            let back = _mm256_or_si256(
+                pair(below),
+                _mm256_slli_epi16::<8>(pair(_mm256_srli_epi16::<8>(below))),
+            );
+            unsafe { _mm256_storeu_si256(ptr, _mm256_add_epi8(src, back)) };
+        }
+        n
+    }
+}
+
+fn choose_step(vertices: &[Vertex], Mesh { cols, rows }: Mesh, error: f32) -> (usize, usize) {
+    if error <= 0. {
+        return (1, 1);
+    }
+    let at = |x: usize, y: usize| vertices[y * (cols + 1) + x];
+    'candidate: for (dx, dy) in [(4, 4), (4, 2), (2, 4), (2, 2), (2, 1), (1, 2)] {
+        if dx > cols || dy > rows {
+            continue;
+        }
+        for y in (0..rows).step_by(dy) {
+            let b = (y + dy).min(rows);
+            for x in (0..cols).step_by(dx) {
+                let r = (x + dx).min(cols);
+                let (tl, tr, bl, br) = (at(x, y), at(r, y), at(x, b), at(r, b));
+                for j in y..=b {
+                    for i in x..=r {
+                        if (i == x || i == r) && (j == y || j == b) {
+                            continue;
+                        }
+                        let fu = (i - x) as f32 / (r - x) as f32;
+                        let fv = (j - y) as f32 / (b - y) as f32;
+                        let (a, h, v, u, w) = if fu + fv <= 1. {
+                            (tl, tr, bl, fu, fv)
+                        } else {
+                            (br, bl, tr, 1. - fu, 1. - fv)
+                        };
+                        let actual = at(i, j);
+                        let ex = a.x + u * (h.x - a.x) + w * (v.x - a.x) - actual.x;
+                        let ey = a.y + u * (h.y - a.y) + w * (v.y - a.y) - actual.y;
+                        if ex * ex + ey * ey > error * error {
+                            continue 'candidate;
+                        }
+                    }
+                }
+            }
+        }
+        return (dx, dy);
+    }
+    (1, 1)
+}
