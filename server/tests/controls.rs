@@ -14,8 +14,6 @@ fn protocol() {
         r#"{"type":"config","fps":5,"format":"bad"}"#,
         r#"{"type":"config","format":"i420","jpegQuality":false}"#,
         r#"{"type":"config","jpegQuality":0.5}"#,
-        r#"{"type":"config","compression":"unknown"}"#,
-        r#"{"type":"config","compression":"none","format":"jpeg"}"#,
         "{",
         "null",
         r#"{"type":"bad"}"#,
@@ -27,9 +25,6 @@ fn protocol() {
         assert!(s.apply(t, &cast).is_none())
     }
     assert_eq!((s.format, s.jpeg_quality, s.fps), (Format::Jpeg, 85, 30));
-    s.apply(r#"{"type":"config","compression":"none"}"#, &cast)
-        .unwrap();
-    assert_eq!(s.format, Format::I420);
     s.apply(
         r#"{"type":"config","format":"jpeg","jpegQuality":0}"#,
         &cast,

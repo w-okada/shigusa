@@ -13,48 +13,65 @@ import time
 from PIL import Image
 from websockets.sync.client import connect
 
+HEADER = struct.Struct("<4sBBHHHIQQ")
 
-def receive(ws, kind):
-    end = time.monotonic() + 5
-    while True:
-        packet = ws.recv(timeout=max(0, end - time.monotonic()))
-        if isinstance(packet, str):
-            value = json.loads(packet)
-            if value["type"] == kind:
-                return value
-        else:
-            magic, flag, w, h, n = struct.unpack_from("<4sB3xHHI", packet)
-            assert magic == b"AVF1" and n == len(packet) - 16
-            assert flag in (0, 2) and not (w % 2 or h % 2)
-            if flag == 0:
+
+class Receiver:
+    """Check the AVF1 envelope on every frame, including skipped frames."""
+
+    def __init__(self, ws):
+        self.ws = ws
+        self.last_id = 0
+        self.last_time = None
+
+    def receive(self, kind):
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            packet = self.ws.recv(timeout=max(0, end - time.monotonic()))
+            if isinstance(packet, str):
+                value = json.loads(packet)
+                if value["type"] == kind:
+                    return value
+                continue
+            magic, fmt, offset, flags, w, h, n, frame_id, capture_us = HEADER.unpack_from(packet)
+            assert magic == b"AVF1" and offset == HEADER.size == 32 and flags == 0
+            assert fmt in (0, 1) and n == len(packet) - offset and n > 0
+            assert w > 0 and h > 0 and not (w % 2 or h % 2)
+            assert frame_id > self.last_id
+            if self.last_time is not None:
+                assert capture_us > self.last_time
+            self.last_id, self.last_time = frame_id, capture_us
+            if fmt == 0:
                 assert n == w * h * 3 // 2
-            if (w, h, flag) == kind:
-                body = packet[16:]
-                if flag == 2:
+            if (w, h, fmt) == kind:
+                body = packet[offset:]
+                if fmt == 1:
                     with Image.open(io.BytesIO(body)) as image:
                         assert image.format == "JPEG" and image.size == (w, h)
                         image.load()
                 return body
-        if time.monotonic() > end:
-            raise TimeoutError(kind)
+        raise TimeoutError(kind)
 
 
 def run(url):
     with connect(url + "?format=i420", max_size=None, close_timeout=1) as bot:
-        assert receive(bot, "hello")["config"]["format"] == "i420"
-        first_packet = bot.recv(timeout=5)
-        assert first_packet[:5] == b"AVF1\x00"
-        assert len(first_packet) == 16 + 648 * 864 * 3 // 2
+        bot_rx = Receiver(bot)
+        assert bot_rx.receive("hello")["config"]["format"] == "i420"
+        bot_rx.receive((648, 864, 0))
+        assert bot_rx.last_id == 1
+        bot_rx.receive((648, 864, 0))
 
     with (
         connect(url, max_size=None, close_timeout=1) as a,
         connect(url, max_size=None, close_timeout=1) as b,
     ):
-        first = receive(a, "hello")
-        assert len(first["params"]) == 19 and first == receive(b, "hello")
+        rx, other = Receiver(a), Receiver(b)
+        first = rx.receive("hello")
+        assert len(first["params"]) == 19 and first == other.receive("hello")
         assert first["config"]["format"] == "jpeg"
         assert first["config"]["jpegQuality"] == 85
-        receive(a, (648, 864, 2))
+        rx.receive((648, 864, 1))
+        assert rx.last_id == 1
         for broken in [
             "{",
             '{"type":"unknown"}',
@@ -84,7 +101,7 @@ def run(url):
             {"type": "character", "id": first["characters"][-1]["id"]},
         ]:
             a.send(json.dumps(command))
-        second = receive(a, "hello")
+        second = rx.receive("hello")
         assert second["character"] == first["characters"][-1]["id"]
         assert second["config"] == {
             "width": 500,
@@ -96,22 +113,22 @@ def run(url):
             "maxError": 0,
             "simd": False,
         }
-        raw = receive(a, (500, 332, 0))
+        raw = rx.receive((500, 332, 0))
         a.send('{"type":"config","format":"jpeg","jpegQuality":35,"fps":30,"simd":true,"threads":3}')
-        low = receive(a, (500, 332, 2))
+        low = rx.receive((500, 332, 1))
         a.send('{"type":"config","jpegQuality":95}')
         # Character hello is ordered after the quality change.
         a.send(json.dumps({"type": "character", "id": second["character"]}))
-        assert receive(a, "hello")["config"]["jpegQuality"] == 95
-        high = receive(a, (500, 332, 2))
+        assert rx.receive("hello")["config"]["jpegQuality"] == 95
+        high = rx.receive((500, 332, 1))
         assert len(low) < len(high) < len(raw)
         a.send('{"type":"config","format":"i420"}')
-        assert raw == receive(a, (500, 332, 0))
-        receive(b, (648, 864, 2))
-        stats = receive(a, "stats")
+        assert raw == rx.receive((500, 332, 0))
+        other.receive((648, 864, 1))
+        stats = rx.receive("stats")
         assert stats["encodeMs"] > 0
-        assert stats["fps"] > 0 and stats["bytesPerFrame"] > 16
-        print("AVF1 JPEG quality, raw I420, controls, session isolation and stats OK")
+        assert stats["fps"] > 0 and stats["bytesPerFrame"] > HEADER.size
+        print("AVF1 header, frame IDs, timestamps, JPEG quality, raw I420, controls, session isolation and stats OK")
 
 
 if __name__ == "__main__":

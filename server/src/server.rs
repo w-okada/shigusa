@@ -2,7 +2,7 @@ use crate::{
     animator::*,
     avatar::Avatar,
     deform::deform,
-    frame::{DEFAULT_QUALITY, Encoder, Format},
+    frame::{DEFAULT_QUALITY, Encoder, Format, monotonic_us},
     params::*,
     raster::*,
 };
@@ -18,9 +18,10 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
+    collections::VecDeque,
     net::{SocketAddr, UdpSocket},
     path::PathBuf,
-    sync::{Arc, RwLock},
+    sync::{Arc, Mutex, RwLock},
     thread,
     time::{Duration, Instant},
 };
@@ -101,12 +102,9 @@ impl Session {
                     error: num("maxError", s.error as f64)?.clamp(0., 4.) as f32,
                     ..*s
                 };
-                let format = match (obj.get("format"), obj.get("compression")) {
-                    (None, None) => self.format,
-                    (Some(value), None) => Format::deserialize(value).ok()?,
-                    // Keep the old uncompressed client request working.
-                    (None, Some(value)) if value == "none" || value == "raw" => Format::I420,
-                    _ => return None,
+                let format = match obj.get("format") {
+                    Some(value) => Format::deserialize(value).ok()?,
+                    None => self.format,
                 };
                 let quality = match obj.get("jpegQuality") {
                     Some(value) => value.as_i64()?.clamp(1, 100) as u8,
@@ -218,52 +216,95 @@ fn cpu() -> Option<f64> {
 fn cpu() -> Option<f64> {
     None
 }
+
+// Only the renderer writes and only the socket consumes. Control snapshots
+// get independent slots so a full video queue cannot displace them.
+#[derive(Default)]
+struct Pending {
+    hello: Option<Message>,
+    walk: Option<Message>,
+    stats: Option<Message>,
+    frames: VecDeque<Vec<u8>>,
+}
+
+impl Pending {
+    fn push(&mut self, hello: Option<Message>, walk: Option<Message>, frame: Vec<u8>) -> u64 {
+        let mut dropped = 0;
+        if let Some(hello) = hello {
+            // Never send a previous character's frame after the new hello.
+            dropped = self.frames.len() as u64;
+            self.frames.clear();
+            self.hello = Some(hello);
+            self.walk = None;
+        }
+        if walk.is_some() {
+            self.walk = walk;
+        }
+        if self.frames.len() == 2 {
+            self.frames.pop_front();
+            dropped += 1;
+        }
+        self.frames.push_back(frame);
+        dropped
+    }
+
+    fn pop(&mut self) -> Option<Message> {
+        self.hello
+            .take()
+            .or_else(|| self.walk.take())
+            .or_else(|| self.stats.take())
+            .or_else(|| self.frames.pop_front().map(Message::Binary))
+    }
+}
+
+async fn next_message(pending: &Mutex<Pending>, wake: &mut mpsc::Receiver<()>) -> Option<Message> {
+    loop {
+        if let Some(msg) = pending.lock().unwrap().pop() {
+            return Some(msg);
+        }
+        wake.recv().await?;
+    }
+}
+
 fn stream(
     cast: Cast,
     format: Format,
     mut rx: mpsc::Receiver<String>,
-    tx: mpsc::Sender<Message>,
-) -> turbojpeg::Result<()> {
+    pending: Arc<Mutex<Pending>>,
+    wake: mpsc::Sender<()>,
+) -> anyhow::Result<()> {
     let mut encoder = Encoder::new()?;
     let mut session = Session {
         format,
         ..Session::new(&cast.read().unwrap()[0])
     };
     let mut announced = 0;
-    let mut hello = true;
     let mut last_walk = "stop";
     let mut deadline = Instant::now();
     let (mut prev, mut start, mut usage) = (deadline, deadline, cpu());
     let (mut n, mut dropped, mut sums) = (0., 0u64, [0.; 4]);
-    while !tx.is_closed() {
+    while !wake.is_closed() {
         let cast = cast.read().unwrap();
-        hello |= announced != cast.len();
+        let mut announce = announced != cast.len();
         for _ in 0..rx.len() {
             let Ok(text) = rx.try_recv() else { break };
             match session.apply(&text, &cast) {
-                Some(change) => hello |= change,
+                Some(change) => announce |= change,
                 None => eprintln!("ignored invalid control"),
             }
         }
-        if hello {
-            // Retry metadata before sending any frames for this character.
-            hello = tx.try_send(session.hello(&cast)).is_err();
-            announced = cast.len();
-        }
+        let hello = announce.then(|| session.hello(&cast));
         let a = &cast[session.index];
         let s = session.settings;
         let now = Instant::now();
+        let timestamp_us = monotonic_us()?;
         let params = session.animator.step((now - prev).as_secs_f64());
         let action = session.animator.walk.action();
-        if last_walk != action
-            && tx
-                .try_send(Message::Text(
-                    json!({"type":"walk","action":action,"character":a.id}).to_string(),
-                ))
-                .is_ok()
-        {
-            last_walk = action;
-        }
+        let walk = (last_walk != action || (announce && announced != 0)).then(|| {
+            Message::Text(json!({"type":"walk","action":action,"character":a.id}).to_string())
+        });
+        announced = cast.len();
+        last_walk = action;
         prev = now;
         let poses = deform(a, &params);
         let t1 = Instant::now();
@@ -276,6 +317,7 @@ fn stream(
             s.height,
             session.format,
             session.jpeg_quality,
+            timestamp_us,
         )?;
         let t3 = Instant::now();
         for (sum, time) in sums.iter_mut().zip([t1 - now, t2 - t1, t3 - t2]) {
@@ -283,11 +325,10 @@ fn stream(
         }
         sums[3] += frame.len() as f64;
         n += 1.;
-        if hello || tx.try_send(Message::Binary(frame)).is_err() {
-            dropped += 1
-        }
+        let mut queue = pending.lock().unwrap();
+        dropped += queue.push(hello, walk, frame);
         let elapsed = (t3 - start).as_secs_f64();
-        if elapsed >= 1. {
+        if elapsed >= 1. && queue.stats.is_none() {
             let next = cpu();
             let percent = usage.zip(next).map(|(a, b)| (b - a) * 100. / elapsed);
             let stats = json!({
@@ -297,26 +338,30 @@ fn stream(
                 "bytesPerFrame": sums[3] / n, "processCpuPercent": percent,
                 "width": s.width, "height": s.height
             });
-            if tx.try_send(Message::Text(stats.to_string())).is_ok() {
-                start = t3;
-                usage = next;
-                n = 0.;
-                sums.fill(0.);
-                dropped = 0;
-            }
+            queue.stats = Some(Message::Text(stats.to_string()));
+            start = t3;
+            usage = next;
+            n = 0.;
+            sums.fill(0.);
+            dropped = 0;
         }
+        drop(queue);
+        // A wakeup already in the channel covers all pending messages.
+        let _ = wake.try_send(());
         pace(&mut deadline, session.fps, false);
     }
     Ok(())
 }
 async fn socket(mut ws: WebSocket, cast: Cast, format: Format) {
     let (controls, rx) = mpsc::channel(256);
-    let (tx, mut frames) = mpsc::channel(2);
+    let pending = Arc::new(Mutex::new(Pending::default()));
+    let outgoing = pending.clone();
+    let (wake, mut notifications) = mpsc::channel(1);
     if thread::Builder::new()
         .name("shigusa-render".into())
         .spawn(move || {
-            if let Err(err) = stream(cast, format, rx, tx) {
-                eprintln!("frame encoding failed: {err}");
+            if let Err(err) = stream(cast, format, rx, outgoing, wake) {
+                eprintln!("stream failed: {err}");
             }
         })
         .is_err()
@@ -325,7 +370,7 @@ async fn socket(mut ws: WebSocket, cast: Cast, format: Format) {
     }
     loop {
         tokio::select! {
-            packet = frames.recv() => {
+            packet = next_message(&pending, &mut notifications) => {
                 let Some(msg) = packet else { break };
                 if ws.send(msg).await.is_err() { break }
             },
@@ -419,4 +464,52 @@ pub async fn serve(
     )
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slow_socket_keeps_recent_frames_and_control_messages() {
+        let mut queue = Pending::default();
+        let hello = Message::Text("hello".into());
+        let walk = Message::Text("walk".into());
+        let stats = Message::Text("stats".into());
+        assert_eq!(queue.push(Some(hello.clone()), None, vec![100]), 0);
+        assert_eq!(queue.push(None, Some(walk.clone()), vec![101]), 0);
+        queue.stats = Some(stats.clone());
+        assert_eq!(queue.push(None, None, vec![102]), 1);
+        for msg in [
+            hello,
+            walk,
+            stats,
+            Message::Binary(vec![101]),
+            Message::Binary(vec![102]),
+        ] {
+            assert_eq!(queue.pop(), Some(msg));
+        }
+        assert_eq!(queue.pop(), None);
+    }
+
+    #[tokio::test]
+    async fn character_change_discards_pending_images_before_hello() {
+        let queue = Mutex::new(Pending::default());
+        let (wake, mut notifications) = mpsc::channel(1);
+        let hello = Message::Text("new character".into());
+        {
+            let mut pending = queue.lock().unwrap();
+            pending.push(None, Some(Message::Text("old walk".into())), vec![1]);
+            wake.try_send(()).unwrap();
+            pending.push(None, None, vec![2]);
+            assert_eq!(pending.push(Some(hello.clone()), None, vec![3]), 2);
+        }
+        drop(wake);
+        assert_eq!(next_message(&queue, &mut notifications).await, Some(hello));
+        assert_eq!(
+            next_message(&queue, &mut notifications).await,
+            Some(Message::Binary(vec![3]))
+        );
+        assert_eq!(next_message(&queue, &mut notifications).await, None);
+    }
 }

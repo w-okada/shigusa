@@ -22,6 +22,29 @@ def run(page, url, out):
     assert page.input_value("#format") == "jpeg"
     assert page.input_value("#jpegQuality") == "85"
     assert page.is_visible("#screen") and page.is_hidden("#rawScreen")
+    assert page.evaluate("frameId > 0n && timestampUs > 0n && intervalMs > 0")
+    # Preserve all 64 bits, skip future extensions, and reject legacy or malformed frames.
+    assert page.evaluate("""() => {
+        const buf = new ArrayBuffer(48 + 6);
+        const h = new DataView(buf);
+        h.setUint32(0, 0x41564631);
+        h.setUint8(5, 48);
+        h.setUint16(8, 2, true);
+        h.setUint16(10, 2, true);
+        h.setUint32(12, 6, true);
+        h.setBigUint64(16, 2n ** 54n + 1n, true);
+        h.setBigUint64(24, 2n ** 54n + 3n, true);
+        h.setUint8(48, 123);
+        const frame = parseFrame(buf);
+        if (frame.id !== 2n ** 54n + 1n || frame.time !== 2n ** 54n + 3n ||
+            frame.payload[0] !== 123 || frame.payload.length !== 6) return false;
+        for (const [index, value] of [[0,0],[4,2],[5,0],[5,16],[5,55],[6,1],[12,5]]) {
+            const bad = buf.slice(0);
+            new DataView(bad).setUint8(index, value);
+            if (parseFrame(bad)) return false;
+        }
+        return !parseFrame(buf.slice(0, 16));
+    }""")
     page.screenshot(path=out / "viewer.png")
 
     # Verify both sources and the cost gate without submitting a paid request.

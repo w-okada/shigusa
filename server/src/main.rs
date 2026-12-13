@@ -4,7 +4,7 @@ use shigusa::{
     animator::*,
     avatar::*,
     deform::deform,
-    frame::{DEFAULT_QUALITY, Encoder, Format},
+    frame::{DEFAULT_QUALITY, Encoder, Format, monotonic_us},
     params::*,
     raster::*,
     server::*,
@@ -126,12 +126,13 @@ fn bench(
     let mut deadline = Instant::now();
     for _ in 0..frames {
         let start = Instant::now();
+        let timestamp_us = monotonic_us()?;
         let poses = deform(a, &m.step(1. / 30.));
         let t1 = Instant::now();
         let rgba = render(a, &poses, &[], s);
         let t2 = Instant::now();
         bytes += encoder
-            .encode(&rgba, s.width, s.height, format, quality)?
+            .encode(&rgba, s.width, s.height, format, quality, timestamp_us)?
             .len() as u64;
         for (sum, t) in sums.iter_mut().zip([t1 - start, t2 - t1, t2.elapsed()]) {
             *sum += t.as_secs_f64() * 1000. / frames as f64

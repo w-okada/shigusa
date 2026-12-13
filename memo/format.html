@@ -161,7 +161,7 @@ footer { margin:48px 0; text-align:right; font-size:14px }
   <p class="kicker">WebRTC × LiveKit　/　設計案</p>
   <h1>JPEG と I420 の使い分け</h1>
   <p class="lead">ブラウザのプレビューには <b>JPEG（品質85）</b>、同一ホストで動く TypeScript 製 AI ボットには <b>I420 RAW</b> を使う。この構成では LZ4 の廃止を推奨する。</p>
-  <p class="note">実装状況　JPEG と I420 RAW の切り替え、LZ4 の廃止まで対応済み。ボット用の接続先は <code>/ws?format=i420</code>。<a href="../README.md">配信仕様</a>を参照。AVF2 や LiveKit 連携は今後の提案。</p>
+  <p class="note">実装状況　Phase 2 まで対応済み。JPEG と I420 RAW は 32 バイトの AVF1 ヘッダーを使用する。ボット用の接続先は <code>/ws?format=i420</code>。<a href="../README.md">配信仕様</a>を参照。TypeScript SDK と LiveKit 連携は今後の提案。</p>
 
   <section id="architecture">
     <h2><span class="num">01</span>推奨構成</h2>
@@ -246,7 +246,7 @@ footer { margin:48px 0; text-align:right; font-size:14px }
     <p><code>@livekit/rtc-node</code> は I420 を直接受け取れる。RGB 形式で渡すと SDK 内部で I420 に変換されるため、Shigusa の既存の I420 出力を活用する。映像ソースとトラックを初期化し、実際に送るフレームと同じ解像度を指定する。</p>
     <p class="source"><a href="https://docs.livekit.io/robotics/media/video/video-tracks/">LiveKit 公式ガイド「Video tracks」</a> · <a href="https://docs.livekit.io/reference/client-sdk-node/classes/VideoFrame.html">VideoFrame API</a></p>
     <h3>映像トラックの公開例</h3>
-    <p class="note">接続済みの <code>room</code> を想定した TypeScript 例。受信処理がヘッダーを取り除き、連続した Y・U・V のデータを渡す。</p>
+    <p class="note">接続済みの <code>room</code> を想定した TypeScript 例。<code>/ws?format=i420</code> のバイナリメッセージを引数に取る。テキストの制御通知は別に処理する。</p>
     <pre tabindex="0"><code><span class="keyword">import</span> {
   VideoSource, VideoFrame, VideoBufferType,
   LocalVideoTrack, TrackPublishOptions, TrackSource,
@@ -263,41 +263,56 @@ footer { margin:48px 0; text-align:right; font-size:14px }
 options.source = TrackSource.SOURCE_CAMERA;
 <span class="keyword">await</span> room.localParticipant!.publishTrack(track, options);
 
-<span class="comment">// Shigusa から I420 RAW を受け取るたびに呼び出す</span>
-<span class="keyword">function</span> onFrame(i420: Uint8Array) {
-  if (i420.byteLength !== width * height * 3 / 2) {
-    throw new Error(<span class="string">"Invalid I420 frame size"</span>);
-  }
-  const data = i420.byteOffset === 0
-    ? i420
-    : new Uint8Array(i420);
+<span class="comment">// 1 接続につき 1 つのカウンターを持ち、再接続時は 0n に戻す</span>
+let lastId = 0n;
+<span class="keyword">function</span> onFrame(packet: Uint8Array) {
+  if (packet.byteLength &lt; 32) return;
+  const h = new DataView(
+    packet.buffer, packet.byteOffset, packet.byteLength,
+  );
+  const offset = h.getUint8(5);
+  const size = h.getUint32(12, true);
+  if (h.getUint32(0) !== 0x41564631 ||
+      h.getUint8(4) !== 0 || offset &lt; 32 ||
+      h.getUint16(6, true) !== 0 ||
+      h.getUint16(8, true) !== width ||
+      h.getUint16(10, true) !== height ||
+      size !== width * height * 3 / 2 ||
+      offset + size !== packet.byteLength) return;
+
+  const id = h.getBigUint64(16, true);
+  const timestampUs = h.getBigUint64(24, true);
+  if (id &lt;= lastId) return;
+  lastId = id;
+  const data = new Uint8Array(packet.subarray(offset));
   const frame = new VideoFrame(
     data, width, height, VideoBufferType.I420,
   );
-  source.captureFrame(frame);
+  source.captureFrame(frame, timestampUs);
 }</code></pre>
-    <aside><strong>AVF1 ヘッダーを取り除くときの注意</strong><br>確認した <a href="https://github.com/livekit/node-sdks/blob/main/packages/livekit-rtc/src/video_frame.ts">Node SDK の VideoFrame 実装</a>では、内部ポインターの取得時に <code>byteOffset</code> を考慮していない。<code>subarray(16)</code> のまま渡すと、ヘッダーを画素として読み込む可能性がある。上の例では必要なときだけデータをコピーし、先頭オフセットを 0 にしている。</aside>
+    <aside><strong>AVF1 ヘッダーを取り除くときの注意</strong><br>確認した <a href="https://github.com/livekit/node-sdks/blob/main/packages/livekit-rtc/src/video_frame.ts">Node SDK の VideoFrame 実装</a>では、内部ポインターの取得時に <code>byteOffset</code> を考慮していない。<code>subarray(offset)</code> のまま渡すと、ヘッダーを画素として読み込む可能性がある。上の例では映像データだけをコピーし、先頭オフセットを 0 にしている。</aside>
   </section>
 
   <section id="improvements">
     <h2><span class="num">04</span>音声と映像の同期、遅延対策</h2>
-    <h3>フレーム番号と時刻を持たせる</h3>
-    <p>現行の <a href="../server/src/frame.rs">AVF1 ヘッダー</a>は 16 バイトで、識別子・フラグ・予約領域・幅・高さ・データ長を格納する。次の AVF2 案では形式を明示し、フレーム番号と描画基準時刻を追加する。</p>
-    <table aria-label="AVF2 ヘッダー案">
-      <thead><tr><th>フィールド</th><th class="speed">バイト数</th><th>用途</th></tr></thead>
+    <h3>AVF1 のフレーム番号と時刻</h3>
+    <p>各 WebSocket バイナリメッセージは <a href="../server/src/frame.rs">AVF1 ヘッダー</a>と 1 枚の映像で構成する。数値は符号なし、複数バイトの値はリトルエンディアン。旧 16 バイト版との互換性はない。</p>
+    <table aria-label="AVF1 ヘッダー">
+      <thead><tr><th>バイト位置</th><th>フィールド</th><th>用途</th></tr></thead>
       <tbody>
-        <tr><th>Magic</th><td class="speed">4</td><td>識別子 AVF2</td></tr>
-        <tr><th>Format</th><td class="speed">1</td><td>I420 RAW または JPEG</td></tr>
-        <tr><th>Reserved</th><td class="speed">3</td><td>将来の拡張用</td></tr>
-        <tr><th>Width</th><td class="speed">2</td><td>画像の幅</td></tr>
-        <tr><th>Height</th><td class="speed">2</td><td>画像の高さ</td></tr>
-        <tr><th>DataSize</th><td class="speed">4</td><td>ペイロードのバイト数</td></tr>
-        <tr><th>FrameId</th><td class="speed">8</td><td>フレーム番号</td></tr>
-        <tr><th>TimestampUs</th><td class="speed">8</td><td>描画基準時刻（マイクロ秒）</td></tr>
+        <tr><td>0〜3</td><th>Magic</th><td>識別子 AVF1</td></tr>
+        <tr><td>4</td><th>Format</th><td>0 は I420 RAW、1 は JPEG</td></tr>
+        <tr><td>5</td><th>HeaderSize</th><td>映像の開始位置。現在は 32 バイト</td></tr>
+        <tr><td>6〜7</td><th>Flags</th><td>予約領域。現在は 0</td></tr>
+        <tr><td>8〜9</td><th>Width</th><td>画像の幅</td></tr>
+        <tr><td>10〜11</td><th>Height</th><td>画像の高さ</td></tr>
+        <tr><td>12〜15</td><th>DataSize</th><td>映像データのバイト数</td></tr>
+        <tr><td>16〜23</td><th>FrameId</th><td>接続ごとに 1 から始まる連番</td></tr>
+        <tr><td>24〜31</td><th>TimestampUs</th><td>描画開始時刻（マイクロ秒）</td></tr>
       </tbody>
-      <tfoot><tr><th>合計</th><th class="speed">32</th><td>固定長ヘッダー</td></tr></tfoot>
     </table>
-    <p><a href="https://docs.livekit.io/reference/client-sdk-node/classes/VideoSource.html">VideoSource.captureFrame()</a> はマイクロ秒単位の時刻を受け取れる。Rust と TypeScript の間で時刻の起点と単位を合わせ、ボットの音声再生位置と対応付ける。</p>
+    <p>形式やキャラクターを変更しても番号は継続する。送信前に破棄したフレームは欠番になる。再接続の際は番号をリセットする。</p>
+    <p><a href="https://docs.livekit.io/reference/client-sdk-node/classes/VideoSource.html">VideoSource.captureFrame()</a> はマイクロ秒単位の時刻を受け取れる。上の例はボットと Shigusa が同一の単調増加時計を使用する想定。Unix 系では <code>CLOCK_MONOTONIC</code> を使い、それ以外ではプロセス内の共通の起点から計測する。時計の起点が異なる場合は時刻を変換する必要がある。</p>
 
     <h3>音声の再生位置に口の動きを合わせる</h3>
     <p>TTS（音声合成）が生成した PCM 音声を、配信用と口形・音量の解析用に分ける。解析で得た口形に再生予定時刻を付けて Shigusa に送り、AI ボット側で映像と音声を同期させる。</p>
@@ -326,13 +341,13 @@ options.source = TrackSource.SOURCE_CAMERA;
     <p>LiveKit Agents を使う場合は、TypeScript の <a href="https://docs.livekit.io/reference/agents-js/classes/agents.voice.QueueAudioOutput.html">QueueAudioOutput</a> から音声フレームを取得できる。割り込みによる <code>clear_buffer</code> 通知を、動作のキャンセルにも利用できる。</p>
 
     <h3>混雑したら最新のフレームを優先する</h3>
-    <p>現行の <a href="../server/src/server.rs">server.rs</a> は、送信キューに空きがないと新しいフレームを破棄する。対話中に古い表情が残り続けるのを防ぐため、未送信の古い映像から破棄する。</p>
+    <p>現行の <a href="../server/src/server.rs">server.rs</a> は、送信待ちの映像を最大 2 枚保持する。満杯になったら最も古い 1 枚を破棄し、最新の映像を加える。ブラウザでも描画待ちは最新 1 枚に絞る。</p>
     <figure>
       <div class="queue">
-        <strong>現行</strong><div><b>#100</b><b>#101</b><s>#102</s></div>
-        <strong>提案</strong><div><s>#100</s><b>#101</b><b>#102</b></div>
+        <strong>変更前</strong><div><b>#100</b><b>#101</b><s>#102</s></div>
+        <strong>現行</strong><div><s>#100</s><b>#101</b><b>#102</b></div>
       </div>
-      <figcaption>送信待ちが 2 枚のときに #102 が到着した例。取り消し線が破棄するフレーム。制御メッセージは映像と別のキューで扱う。</figcaption>
+      <figcaption>送信待ちが 2 枚のときに #102 が到着した例。取り消し線が破棄するフレーム。キャラクター情報、歩行状態、統計は映像と別の領域で扱う。</figcaption>
     </figure>
 
     <h3>サーバー内の転送方式を選ぶ</h3>
@@ -366,7 +381,7 @@ options.source = TrackSource.SOURCE_CAMERA;
     <h2><span class="num">06</span>実装の順序</h2>
     <ol class="steps">
       <li>対応済み。JPEG を追加し、I420 RAW を維持して LZ4 を廃止。</li>
-      <li>AVF2 にフレーム時刻と番号を追加し、最新の映像を優先して転送する。</li>
+      <li>対応済み。AVF1 にフレーム時刻と番号を追加し、最新の映像を優先して転送。</li>
       <li>TypeScript 向けの Shigusa クライアント SDK を用意する。</li>
       <li>LiveKit 連携、音声同期、割り込み時のキャンセルを実装する。</li>
       <li>負荷の計測結果に応じて、共有メモリ化や Rust からの直接配信を検討する。</li>

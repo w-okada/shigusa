@@ -587,56 +587,63 @@
     let displayed = 0,
       decodeMs = 0,
       last = performance.now();
-    // Absorb small arrival-time variations without building a playback backlog.
-    const pending = [];
-    let nextFrame = 0, animation = null, period = 1000 / 30;
+    // A JPEG decode can span refresh cycles. Keep just the newest waiting
+    // frame and invalidate an in-flight decode when the session changes.
+    let pending = null, animation = null;
+    let frameId = 0n, timestampUs = 0n, intervalMs = null;
     function flushFrames() {
       epoch++;
-      pending.length = 0;
-      nextFrame = 0;
+      pending = null;
       if (animation !== null) cancelAnimationFrame(animation);
       animation = null;
     }
-    function present(now) {
+    function present() {
       animation = null;
-      if (decoding || now + 0.5 < nextFrame) {
+      if (decoding) {
         animation = requestAnimationFrame(present);
         return;
       }
-      if (!pending.length) {
-        // The deadline passed without a frame. Restart on the next arrival.
-        nextFrame = 0;
-        return;
-      }
-      if (now - nextFrame >= period) {
-        pending.splice(0, pending.length - 1);
-        nextFrame = now;
-      }
-      display(pending.shift());
-      // Carry fractional refresh intervals, e.g. 50 fps on a 60 Hz screen.
-      nextFrame += period;
-      animation = requestAnimationFrame(present);
+      const frame = pending;
+      pending = null;
+      display(frame);
+    }
+    function parseFrame(buffer) {
+      if (buffer.byteLength < 32) return null;
+      const header = new DataView(buffer);
+      const format = header.getUint8(4),
+        headerSize = header.getUint8(5),
+        flags = header.getUint16(6, true),
+        w = header.getUint16(8, true),
+        h = header.getUint16(10, true),
+        n = header.getUint32(12, true);
+      if (
+        header.getUint32(0) !== 0x41564631 || headerSize < 32 || flags !== 0 ||
+        format > 1 || !w || !h || (w | h) & 1 ||
+        !n || n !== buffer.byteLength - headerSize ||
+        (format === 0 && n !== w * h * 1.5)
+      ) return null;
+      return {
+        id: header.getBigUint64(16, true),
+        time: header.getBigUint64(24, true),
+        jpeg: format === 1, w, h,
+        payload: new Uint8Array(buffer, headerSize, n),
+      };
     }
     function enqueue(buffer) {
       received += buffer.byteLength;
-      if (pending.length === 2) pending.shift();
-      pending.push(buffer);
+      const frame = parseFrame(buffer);
+      if (!frame || frame.id <= frameId || frame.time < timestampUs ||
+          frame.jpeg !== ($("format").value === "jpeg") ||
+          frame.w !== +$("size").value || frame.h !== (frame.w * 4) / 3) return;
+      if (frameId) {
+        intervalMs = Number(frame.time - timestampUs) / Number(frame.id - frameId) / 1000;
+      }
+      frameId = frame.id;
+      timestampUs = frame.time;
+      pending = frame;
       if (animation === null) animation = requestAnimationFrame(present);
     }
-    async function display(buffer) {
-      const header = new DataView(buffer);
-      if (buffer.byteLength < 16 || header.getUint32(0) !== 0x41564631) return;
-      const w = header.getUint16(8, true),
-        h = header.getUint16(10, true),
-        n = header.getUint32(12, true);
-      const jpeg = $("format").value === "jpeg";
-      if (
-        header.getUint8(4) !== (jpeg ? 2 : 0) ||
-        w !== +$("size").value || h !== (w * 4) / 3 ||
-        n !== buffer.byteLength - 16 || !n ||
-        (!jpeg && n !== w * h * 1.5)
-      ) return;
-      const payload = new Uint8Array(buffer, 16);
+    async function display({ jpeg, w, h, payload }) {
       if (jpeg) {
         const start = performance.now(), current = epoch;
         decoding = true;
@@ -683,6 +690,8 @@
         デコード: s.format === "jpeg" ? ms(decodeMs / Math.max(1, displayed)) : "—",
         フレーム容量: (s.bytesPerFrame / 1024).toFixed(1) + " KiB",
         受信帯域: ((received * 8) / (now - last) / 1000).toFixed(1) + " Mbps",
+        フレームID: frameId ? String(frameId) : "—",
+        描画間隔: intervalMs === null ? "—" : ms(intervalMs),
       };
       $("metrics").replaceChildren();
       for (const [key, val] of Object.entries(values)) {
@@ -751,7 +760,6 @@
         );
       }
       flushFrames();
-      period = 1000 / +$("fps").value;
       send("config", {
         width,
         height: (width * 4) / 3,
@@ -981,6 +989,8 @@
     };
     function connect() {
       ready = false;
+      frameId = timestampUs = 0n;
+      intervalMs = null;
       ws = new WebSocket(
         (location.protocol === "https:" ? "wss://" : "ws://") +
           location.host +
