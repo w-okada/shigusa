@@ -185,6 +185,30 @@ def run(page, url, out):
     page.click("#fromImage")
     page.screenshot(path=out / "mobile-creator.png")
     assert page.evaluate("$('creator').scrollWidth <= $('creator').clientWidth")
+
+    # Simulate a reconnect during a retry without starting a generation job.
+    job = "generated-" + "0" * 32
+    page.route(
+        "**/api/generation/" + job,
+        lambda route: route.fulfill(
+            json={
+                "state": "running",
+                "stage": "parts",
+                "completed": 13,
+                "total": 20,
+                "active": {"eye_white": 2, "brows": 0},
+                "max_attempts": 3,
+            }
+        ),
+    )
+    page.evaluate("id => localStorage.setItem('shigusa.lastGeneration', id)", job)
+    page.reload()
+    page.click("#createCharacter")
+    page.wait_for_function("$('jobDetail').textContent.includes('再試行')")
+    detail = page.inner_text("#jobDetail")
+    assert "13 / 20" in detail and "白目 2/3 回目" in detail
+    assert "眉の保存済み候補を再検査中" in detail
+    assert page.evaluate("$('creator').scrollWidth <= $('creator').clientWidth")
     assert not errors, errors
 
 

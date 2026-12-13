@@ -16,6 +16,21 @@
     check: "パーツの位置と不足を検査中",
     convert: "アバターに変換中",
   };
+  const partNames = {
+    design:"原画", master:"母版", hair_back:"後ろ髪", hair_side:"横髪", hair_front:"前髪",
+    neck:"首", arms:"腕", torso:"胴体", body:"体", ears:"耳", face:"顔", head:"頭",
+    nose:"鼻", eye_white:"白目", eye_line:"目の輪郭", iris:"虹彩", brows:"眉",
+    mouth_closed:"閉じた口", mouth_open:"開いた口", eye_closed:"閉じた目",
+    variant_eyes_closed:"閉じ目の母版", variant_mouth_open:"開いた口の母版",
+  };
+  function attemptText(status) {
+    return Object.entries(status.active || {}).map(([key, attempt]) => {
+      const name = partNames[key] || key;
+      if (!attempt) return name + "の保存済み候補を再検査中";
+      return name + " " + attempt + "/" + status.max_attempts + " 回目" +
+        (attempt > 1 ? "（再試行）" : "");
+    }).join("、");
+  }
   let mode = "upload", file = null, preview = null, job = null;
   let enabled = false, retry = false, pending = false;
   try {
@@ -164,7 +179,8 @@
         detail.textContent = ({
           invalid:"PNG・JPEG・WebP の静止画を選択してください。長辺8192px、2400万画素まで対応しています。",
           no_key:"サーバーの .env に GEMINI_API_KEY を設定してから再開してください。",
-          incomplete:"必須素材が不足しています。再開時に不足分を生成します。" + (status.missing || []).join("、"),
+          incomplete:"必須素材が不足しています（" + (status.missing || []).map(k => partNames[k] || k).join("、") +
+            "）。再開時に保存済みの候補を再検査し、不足分だけ生成します。",
           starting:"サーバーの uv と Python の設定を確認してください。",
         })[status.stage] || (stages[status.stage] || "処理中") +
           "に停止しました。保存済みの素材を使って再開できます。";
@@ -175,7 +191,9 @@
         bar.max = status.total;
         bar.value = status.completed;
       } else bar.removeAttribute("value");
+      const attempts = attemptText(status);
       detail.textContent = (status.total ? status.completed + " / " + status.total + " 工程。 " : "") +
+        (attempts ? attempts + "。 " : "") +
         "この画面を閉じても生成は続きます。";
     } catch {
       $("jobDetail").textContent = "進捗を再取得しています。";

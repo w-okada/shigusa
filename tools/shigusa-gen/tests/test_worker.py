@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
+from shigusa_gen.generate import parser
 from shigusa_gen.worker import StudioGenerator, normalize, run
 
 
@@ -87,3 +88,32 @@ class GenerationWorker(unittest.TestCase):
             self.assertEqual(args.design, "赤い帽子をかぶったクマ")
             self.assertEqual(args.aspect_ratio, "3:4")
             convert.assert_called_once_with(self.work, self.out, preset="creature", name="テスト")
+
+    def test_progress_counts_cached_outputs_and_tracks_retries(self):
+        args = parser().parse_args(["--out", str(self.work), "--design", "private"])
+        for folder in ("attempts", "parts", "variants"):
+            (self.work / folder).mkdir()
+        for name in ("input", "master", "parts/iris", "variants/eyes_closed"):
+            Image.new("RGBA", (64, 64)).save(self.work / f"{name}.png")
+        generator = StudioGenerator(args)
+        generator.on_attempt("eye_white", 0)
+        generator.make("iris", self.work / "parts/iris.png", "cached")
+        self.assertEqual(self.status()["completed"], 4)
+        self.assertEqual(self.status()["total"], 20)
+        reports = []
+
+        def fail(prompt, source):
+            reports.append(self.status())
+            raise ValueError("no image")
+
+        with patch.object(generator, "request", side_effect=fail):
+            self.assertFalse(
+                generator.make("brows", self.work / "parts/brows.png", "test")
+            )
+        self.assertEqual(len(reports), 3)
+        for number, report in enumerate(reports, 1):
+            self.assertEqual(report["active"], {"eye_white": 0, "brows": number})
+            self.assertEqual(report["max_attempts"], 3)
+            self.assertNotIn("private", json.dumps(report))
+        self.assertEqual(self.status()["completed"], 4)
+        self.assertEqual(self.status()["active"], {"eye_white": 0})

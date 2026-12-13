@@ -15,6 +15,7 @@ from google.genai import types
 from PIL import Image
 
 from .check import (
+    CLEAR,
     EDITS,
     FULL_BODY_RATIO,
     PROMPTS,
@@ -43,7 +44,23 @@ def default_ratio(args):
     return FULL_BODY_RATIO
 
 
-def defects(key, img, ref=None, completion=None, area=None, limit=0.02):
+def eye_masks(parts, shape):
+    # The prompt fills in the sclera underneath the iris and eyelids. Those
+    # pixels have no corresponding white pixels in the flattened master.
+    visible = np.ones(shape, bool)
+    iris = None
+    for key in ("iris", "eye_line"):
+        path = parts / f"{key}.png"
+        if path.exists():
+            alpha = read(path)[:, :, 3]
+            if alpha.shape == shape:
+                visible &= alpha < CLEAR * 255
+                if key == "iris":
+                    iris = alpha > SOLID * 255
+    return visible, iris
+
+
+def defects(key, img, ref=None, completion=None, area=None, limit=0.02, eyes=None):
     if key == "master":
         return (
             []
@@ -66,7 +83,8 @@ def defects(key, img, ref=None, completion=None, area=None, limit=0.02):
             ]
             if v
         ]
-    r = check_part(img, ref)
+    visible, iris = eyes if eyes is not None else (True, None)
+    r = check_part(img, ref, visible)
     errors = [
         k
         for k, v in [
@@ -77,6 +95,10 @@ def defects(key, img, ref=None, completion=None, area=None, limit=0.02):
         ]
         if v
     ]
+    # For small eyes there may be too few visible pixels to estimate a shift.
+    # The filled sclera must still cover most of the iris.
+    if iris is not None and iris.any() and (img[iris, 3] > SOLID * 255).mean() < 0.5:
+        errors.append("iris_overlap")
     if key == "face":
         widths = (img[:, :, 3] > 255 * SOLID).sum(axis=1)
         rows = np.flatnonzero(widths)
@@ -178,10 +200,43 @@ class Generator:
         if self.client:
             self.client.close()
 
+    def on_attempt(self, key, number):
+        """Report a local recheck (zero) or a one-based API attempt."""
+
+    @staticmethod
+    def accept(attempt, path):
+        temp = path.with_suffix(".tmp")
+        temp.write_bytes(attempt.read_bytes())
+        temp.replace(path)
+
+    def reuse_part(self, key, path, source, checks):
+        # Ignore extractions older than the current master or variant.
+        since = source.stat().st_mtime_ns
+        candidates = (self.work / "attempts").glob(f"{key}-*.png")
+        for candidate in sorted(candidates, key=lambda p: (len(p.name), p.name)):
+            if candidate.stat().st_mtime_ns < since:
+                continue
+            self.on_attempt(key, 0)
+            try:
+                image = read(candidate)
+            except (OSError, ValueError):
+                continue
+            if not defects(key, image, **checks):
+                self.accept(candidate, path)
+                print(key, "reused", candidate.name, flush=True)
+                return True
+        return False
+
     def make(self, key, path, prompt, source=None, **checks):
         if path.exists() and not self.a.force:
             return True
+        if key in self.layers and source is not None and checks.get("ref") is not None:
+            if key == "eye_white":
+                checks["eyes"] = eye_masks(path.parent, checks["ref"].shape[:2])
+            if not self.a.force and self.reuse_part(key, path, source, checks):
+                return True
         for i in range(self.a.retries + 1):
+            self.on_attempt(key, i + 1)
             print(key, "attempt", i + 1, flush=True)
             try:
                 im = self.request(prompt, source)
@@ -203,9 +258,7 @@ class Generator:
                 raise ValueError(f"Expected a 9:16 full-body master, got {im.size}")
             errors = defects(key, np.asarray(im), **checks)
             if not errors:
-                temp = path.with_suffix(".tmp")
-                temp.write_bytes(attempt.read_bytes())
-                temp.replace(path)
+                self.accept(attempt, path)
                 return True
             print(key, errors, flush=True)
         print(
@@ -242,7 +295,14 @@ class Generator:
             )
 
         with ThreadPoolExecutor(self.a.jobs) as pool:
-            list(pool.map(job, keys))
+            tasks = {k: pool.submit(job, k) for k in keys if k != "eye_white"}
+            if "eye_white" in keys:
+                for key in ("iris", "eye_line"):
+                    if key in tasks:
+                        tasks[key].result()
+                tasks["eye_white"] = pool.submit(job, "eye_white")
+            for task in tasks.values():
+                task.result()
 
     def run(self):
         a = self.a

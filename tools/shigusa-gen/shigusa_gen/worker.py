@@ -38,22 +38,47 @@ def normalize(source, target):
 class StudioGenerator(Generator):
     def __init__(self, args):
         super().__init__(args)
-        self.completed = 0
-        self.total = len(self.layers) + len(EDITS) + 1 + int(bool(args.design))
+        outputs = {"master": self.work / "master.png"}
+        if args.design:
+            outputs["design"] = self.work / "input.png"
+        for key in self.layers:
+            outputs[key] = self.work / "parts" / f"{key}.png"
+        for key in EDITS:
+            outputs["variant_" + key] = self.work / "variants" / f"{key}.png"
+        self.total = len(outputs)
+        self.completed = {
+            k for k, path in outputs.items() if not args.force and path.is_file()
+        }
+        self.active = {}
 
-    def make(self, key, *args, **kwargs):
+    def report(self, key):
         if key in ("design", "master"):
             stage = key
         elif key.startswith("variant_") or self.layers[key]["source"] != "master":
             stage = "variants"
         else:
             stage = "parts"
+        progress(
+            self.work,
+            stage,
+            completed=len(self.completed),
+            total=self.total,
+            active=self.active,
+            max_attempts=self.a.retries + 1,
+        )
+
+    def on_attempt(self, key, number):
         with self.lock:
-            progress(self.work, stage, completed=self.completed, total=self.total)
+            self.active[key] = number
+            self.report(key)
+
+    def make(self, key, *args, **kwargs):
         ok = super().make(key, *args, **kwargs)
         with self.lock:
-            self.completed += 1
-            progress(self.work, stage, completed=self.completed, total=self.total)
+            self.active.pop(key, None)
+            if ok:
+                self.completed.add(key)
+            self.report(key)
         return ok
 
 

@@ -46,6 +46,54 @@ class Pipeline(unittest.TestCase):
         self.assertIn("drifted", defects("brows", b, a))
         self.assertIn("neck", defects("face", a, a))
 
+    def test_recheck_white_with_occlusion_before_paid_extraction(self):
+        white = layer((20, 50, 24, 12), (84, 50, 24, 12))
+        white[white[:, :, 3] > 0, :3] = 255
+        iris = layer((23, 50, 18, 12), (87, 50, 18, 12))
+        line = layer((20, 50, 24, 2), (84, 50, 24, 2))
+        master = np.full_like(white, 245)
+        master[:, :, 3] = 255
+        master[white[:, :, 3] > 0] = 255
+        master[(iris[:, :, 3] | line[:, :, 3]) > 0, :3] = 0
+        self.assertIn("drifted", defects("eye_white", white, master, completion=True))
+        Image.fromarray(master).save(self.root / "master.png")
+        self.save("iris", iris)
+        self.save("eye_line", line)
+        attempts = self.root / "attempts"
+        attempts.mkdir()
+        (attempts / "eye_white-1.png").write_bytes(b"broken")
+        Image.fromarray(np.roll(white, 14, axis=0)).save(attempts / "eye_white-2.png")
+        Image.fromarray(white).save(attempts / "eye_white-3.png")
+        args = parser().parse_args(
+            ["--out", str(self.root), "--steps", "parts", "--only", "eye_white"]
+        )
+        g = Generator(args)
+        with patch.object(g, "request") as paid:
+            g.run()
+            paid.assert_not_called()
+        result = self.root / "parts/eye_white.png"
+        self.assertEqual(
+            result.read_bytes(), (attempts / "eye_white-3.png").read_bytes()
+        )
+        args.force = True
+        with patch.object(g, "request", return_value=Image.fromarray(white)) as paid:
+            g.run()
+            paid.assert_called_once()
+
+    def test_new_source_skips_old_attempt(self):
+        image = Image.fromarray(layer((20, 20, 40, 40)))
+        image.save(self.root / "master.png")
+        path = self.root / "attempts/brows-1.png"
+        path.parent.mkdir()
+        image.save(path)
+        os.utime(path, (1, 1))
+        args = parser().parse_args(
+            ["--out", str(self.root), "--steps", "parts", "--only", "brows"]
+        )
+        with patch.object(Generator, "request", return_value=image) as paid:
+            Generator(args).run()
+            paid.assert_called_once()
+
     def test_translucent_and_variant(self):
         base = layer((0, 0, 128, 128))
         part = layer((40, 45, 20, 10))
