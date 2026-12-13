@@ -47,7 +47,9 @@ export function validate(control: Control, hello: Hello) {
       }
       break;
     case "walk":
-      if (!hello.canWalk) throw new Error("This character cannot walk");
+      if (!hello.canWalk && (!hello.canWalkInPlace || c.action === "forward")) {
+        throw new Error("This character cannot walk" + (c.action === "forward" ? " forward" : ""));
+      }
       if (c.action === undefined && c.speed === undefined && c.softness === undefined) {
         throw new TypeError("Specify a walk action, speed or softness");
       }

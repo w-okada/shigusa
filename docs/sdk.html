@@ -410,7 +410,7 @@ export <span class="kw">function</span> attachVideo(avatar: ShigusaClient, publi
           <tr><th scope="row"><code>canvas</code> <code>config</code> <code>view</code> <code>cores</code></th><td data-field="内容">素材の <code>[幅, 高さ]</code>、通知時の映像設定、表示位置と倍率、サーバーの並列度です。出力寸法は各フレームから取得します。</td></tr>
           <tr><th scope="row"><code>expressions</code> <code>mouthShapes</code></th><td data-field="内容">使える表情 ID と口形 ID の文字列配列です。</td></tr>
           <tr><th scope="row"><code>params</code></th><td data-field="内容"><code>{ id, min, max, default }[]</code>。パラメーターの範囲と初期値です。現在の姿勢は含みません。</td></tr>
-          <tr><th scope="row"><code>parts</code> <code>canWalk</code></th><td data-field="内容"><code>{ id, visible }[]</code> と歩行の可否。同梱の「あで」は <code>canWalk === false</code> です。</td></tr>
+          <tr><th scope="row"><code>parts</code> <code>canWalk</code> <code>canWalkInPlace</code></th><td data-field="内容"><code>{ id, visible }[]</code> と歩行の可否。<code>canWalk</code> は前進と脚の操作、<code>canWalkInPlace</code> はその場歩行に対応するかを示します。同梱の「あで」は上半身のその場歩行ができます。</td></tr>
         </tbody>
       </table>
       <p>キャラクターを切り替えるとビュー、パーツ表示、歩行、脚の手動値が初期化されます。映像設定、モード、自動動作の設定、脚以外の手動値は引き継がれます。</p>
@@ -440,6 +440,10 @@ avatar.setParam(<span class="string">"mouthOpen"</span>, 0);</code></pre></figur
         </tbody>
       </table>
       <h3>歩行を制御する</h3>
+      <p>上半身の素材では腕振りと体の上下動を再生します。旧サーバーでは <code>canWalkInPlace</code> が省略されるため、<code>canWalk</code> も確認します。</p>
+      <figure class="sample"><figcaption>その場歩行を始める</figcaption><pre tabindex="0"><code id="in-place-example"><span class="kw">if</span> (avatar.hello?.canWalkInPlace || avatar.hello?.canWalk) {
+  avatar.walk({ action: <span class="string">"walk"</span>, softness: 1 });
+}</code></pre></figure>
       <figure class="sample"><figcaption>歩行対応キャラクターで 6 歩前進する</figcaption><pre tabindex="0"><code id="walk-example"><span class="kw">if</span> (avatar.hello?.canWalk) {
   avatar.walk({ action: <span class="string">"forward"</span>, speed: 1, softness: 0.5 });
 }</code></pre></figure>

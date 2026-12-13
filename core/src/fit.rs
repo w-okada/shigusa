@@ -1,0 +1,168 @@
+//! One-time fitting for generated artwork without hand-authored guides.
+use crate::avatar::{Avatar, Part, Role::*};
+
+pub(crate) fn fit(a: &mut Avatar, painted_lips: bool) {
+    let f = a.landmarks.face_width;
+    if let Some(collar) = a.parts.iter().find(|p| p.role == Torso).map(|p| p.rect.y) {
+        for part in &mut a.parts {
+            let r = part.rect;
+            // Broad neck layers include the clavicles. Their lower part must stay
+            // in the shirt opening even when the jaw turns away from the collar.
+            if part.role == Neck
+                && part.seam_y.is_none()
+                && r.w > 0.6 * f
+                && r.y < collar
+                && collar < r.y + r.h
+            {
+                part.seam_y = Some(collar);
+            }
+        }
+    }
+    if a.parts.iter().any(|p| p.joined.is_some()) {
+        for p in &mut a.parts {
+            if p.role == Arm
+                && p.seam_x.is_none()
+                && p.seam_y.is_none()
+                && p.rect.y < p.anchor[1]
+                && p.anchor[1] < p.rect.y + p.rect.h
+            {
+                p.seam_y = Some(p.anchor[1]);
+            }
+        }
+    }
+    if painted_lips {
+        fit_lips(a);
+    }
+}
+
+// Measure the painted span, excluding the transparent border around each PNG.
+fn span(part: &Part, u: f64) -> Option<[f64; 2]> {
+    let image = &part.levels[0];
+    let x = ((image.width - 1) as f64 * u).round() as usize;
+    let mut rows =
+        (0..image.height).filter(|&y| image.pixels[y * (image.width + 1) + x] >> 24 >= 96);
+    let top = rows.next()?;
+    let bottom = rows.next_back()? + 1;
+    let scale = part.rect.h / image.height as f64;
+    Some([
+        part.rect.y + top as f64 * scale,
+        (bottom - top) as f64 * scale,
+    ])
+}
+
+fn fit_lips(a: &mut Avatar) {
+    let Some(i) = a.parts.iter().position(|p| p.role == MouthOpen) else {
+        return;
+    };
+    let open = &a.parts[i];
+    let Some(closed) = a.parts.iter().find(|p| p.role == MouthClosed) else {
+        return;
+    };
+    let Some([_, height]) = span(closed, 0.5) else {
+        return;
+    };
+    // A simple ink line has no separate upper/lower lip to preserve.
+    if height < closed.rect.w * 0.14 {
+        return;
+    }
+
+    let cols = open.mesh.cols;
+    let profiles: Vec<_> = (0..=cols)
+        .map(|i| {
+            let u = i as f64 / cols as f64;
+            // The corners taper to a point. Extend the nearest valid profile
+            // through the transparent margin so the mesh stays continuous.
+            let u = u.clamp(0.15, 0.85);
+            span(open, u).zip(span(closed, u))
+        })
+        .collect();
+    let rest = open
+        .grid
+        .iter()
+        .enumerate()
+        .map(|(i, &[_, y])| {
+            let Some(([top, h], [rest, thickness])) = profiles[i % (cols + 1)] else {
+                return a.landmarks.mouth[1];
+            };
+            // Only collapse the cavity. Map the outer lip bands onto the thickness
+            // of the closed artwork so a small opening doesn't erase their colour.
+            let upper = top + 0.14 * h;
+            let lower = top + 0.72 * h;
+            let seam = rest + 0.36 * thickness;
+            if y < upper {
+                seam + (y - upper) * 0.36 * thickness / (upper - top)
+            } else if y > lower {
+                seam + (y - lower) * 0.64 * thickness / (top + h - lower)
+            } else {
+                seam
+            }
+        })
+        .collect();
+    a.parts[i].closed_y = rest;
+}
+
+/// Generated full-body portraits may contain the skirt, legs and shoes in a
+/// single torso layer. Keep it intact and skin only the separated lower legs.
+pub(crate) struct JoinedLegs {
+    pub split: f64,
+    pub start: f64,
+    pub centers: [f64; 2],
+    pub ankle: f64,
+}
+
+pub(crate) fn joined_legs(part: &Part, center: f64, hip: f64, f: f64) -> Option<JoinedLegs> {
+    let r = part.rect;
+    let image = &part.levels[0];
+    let dx = r.w / image.width as f64;
+    let dy = r.h / image.height as f64;
+    let mid = ((center - r.x) / dx).round() as usize;
+    if mid == 0 || mid >= image.width || r.y + r.h < hip + 2.5 * f {
+        return None;
+    }
+    // Require a continuous transparent channel between two substantial legs.
+    // A long dress, merged feet or a cropped figure must not be torn apart.
+    let mut start = r.y + r.h;
+    let mut centers = [0.; 2];
+    let mut samples = 0;
+    let solid = |pixel: &u32| pixel >> 24 >= 128;
+    for row in (0..image.height).rev() {
+        let y = r.y + row as f64 * dy;
+        if y <= hip {
+            break;
+        }
+        let offset = row * (image.width + 1);
+        let pixels = &image.pixels[offset..offset + image.width];
+        let Some(left) = pixels[..mid].iter().rposition(solid) else {
+            continue;
+        };
+        let Some(right) = pixels[mid..].iter().position(solid) else {
+            continue;
+        };
+        if samples != 0 && start - y > 0.12 * f {
+            break;
+        }
+        if (mid - left - 1).min(right) as f64 * dx < 0.03 * f {
+            break;
+        }
+        let xl = pixels[..mid].iter().position(solid)?;
+        let xr = pixels[mid..].iter().rposition(solid)?;
+        if (left - xl).min(xr - right) as f64 * dx < 0.12 * f {
+            continue;
+        }
+        start = y;
+        if y > r.y + r.h - f {
+            centers[0] += r.x + (xl + left + 1) as f64 * dx * 0.5;
+            centers[1] += r.x + (2 * mid + right + xr + 1) as f64 * dx * 0.5;
+            samples += 1;
+        }
+    }
+    if samples == 0 || start > r.y + r.h - 1.4 * f {
+        return None;
+    }
+    Some(JoinedLegs {
+        split: center,
+        centers: centers.map(|v| v / samples as f64),
+        start,
+        ankle: r.y + r.h - 0.68 * f,
+    })
+}

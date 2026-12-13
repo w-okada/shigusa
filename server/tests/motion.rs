@@ -425,3 +425,64 @@ fn faces_show_one_variant_throughout_blinks_and_speech() {
         }
     }
 }
+
+#[test]
+fn painted_neck_stays_in_the_collar_while_the_head_turns() {
+    let [a, _] = face_cases();
+    let index = |role| a.parts.iter().position(|p| p.role == role).unwrap();
+    let neck = index(Role::Neck);
+    let collar = a.parts[index(Role::Torso)].rect.y;
+    let mut p = DEFAULT;
+    p[BREATH] = 1.;
+    p[BODY_YAW] = 0.4;
+    p[BODY_ROLL] = -0.2;
+    let rest = deform(&a, &p);
+    for yaw in [-1., -0.5, 0.5, 1.] {
+        p[HEAD_YAW] = yaw;
+        p[HEAD_ROLL] = yaw * 0.2;
+        p[HEAD_PITCH] = 0.7;
+        let turned = deform(&a, &p);
+        assert_ne!(turned[neck].vertices[0], rest[neck].vertices[0]);
+        for (i, q) in a.parts[neck].grid.iter().enumerate() {
+            if q[1] >= collar {
+                close(turned[neck].vertices[i], rest[neck].vertices[i], 1e-8);
+            }
+        }
+    }
+}
+
+#[test]
+fn painted_lips_keep_their_thickness_during_small_openings() {
+    use shigusa::raster::{Settings, render};
+    let [a, _] = face_cases();
+    let lips: Vec<_> = a
+        .parts
+        .iter()
+        .map(|p| matches!(p.role, Role::MouthClosed | Role::MouthOpen))
+        .collect();
+    let settings = Settings {
+        width: 960,
+        height: 1280,
+        bg: 0,
+        ..Settings::default()
+    };
+    let thickness = |p: &Params| {
+        let pixels = render(&a, &deform(&a, p), &lips, settings);
+        let x = a.landmarks.mouth[0] as usize;
+        pixels
+            .chunks_exact(settings.width)
+            .filter(|row| row[x] >> 24 >= 128)
+            .count()
+    };
+    let rest = thickness(&DEFAULT);
+    assert!(rest > 12);
+    for open in [0.049, 0.051, 0.08, 0.1, 0.15] {
+        let mut p = DEFAULT;
+        p[MOUTH_OPEN] = open;
+        let h = thickness(&p);
+        assert!(
+            (rest * 3 / 4..=rest * 3 / 2).contains(&h),
+            "opening={open} height={h} rest={rest}"
+        );
+    }
+}

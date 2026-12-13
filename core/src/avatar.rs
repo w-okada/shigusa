@@ -192,6 +192,10 @@ pub struct Part {
     pub grid: Vec<Point>,
     #[serde(skip)]
     pub uv: Vec<[f32; 2]>,
+    #[serde(skip)]
+    pub(crate) closed_y: Vec<f64>,
+    #[serde(skip)]
+    pub(crate) joined: Option<crate::fit::JoinedLegs>,
 }
 fn unset() -> f64 {
     f64::NAN
@@ -215,9 +219,15 @@ pub struct Avatar {
 }
 impl Avatar {
     pub fn can_walk(&self) -> bool {
-        [Side::Left, Side::Right]
-            .into_iter()
-            .all(|side| self.parts.iter().any(|p| p.role == Leg && p.side == side))
+        self.parts.iter().any(|p| p.joined.is_some())
+            || [Side::Left, Side::Right]
+                .into_iter()
+                .all(|side| self.parts.iter().any(|p| p.role == Leg && p.side == side))
+    }
+    pub fn can_walk_in_place(&self) -> bool {
+        self.can_walk()
+            || (self.content.as_ref().is_some_and(|c| c.cut)
+                && self.parts.iter().any(|p| p.role == Torso))
     }
 }
 
@@ -277,6 +287,14 @@ pub fn load_bytes(
         ensure!(c.bottom > c.top, "content.bottom")
     }
     a.id = id.to_owned();
+    let custom_lips = ["mouthGap", "lipCurve", "lipLine"]
+        .iter()
+        .any(|k| raw["tuning"].get(*k).is_some());
+    let painted_lips = !custom_lips
+        && a.parts
+            .iter()
+            .any(|p| p.role == MouthClosed && p.rect.h > p.rect.w * 0.2);
+    let combined = a.tuning.fixed_from_y.is_some() && !a.parts.iter().any(|p| p.role == Leg);
     let mut ids = HashMap::new();
     let mut head = false;
     for (i, p) in a.parts.iter_mut().enumerate() {
@@ -341,9 +359,24 @@ pub fn load_bytes(
             !p.image.contains("..") && Path::new(&p.image).is_relative(),
             "{id} image path"
         );
+        if p.role == MouthOpen && painted_lips {
+            p.mesh.cols = cols.max(16);
+            p.mesh.rows = rows.max(24);
+        }
+        if combined && p.role == Torso {
+            // Resolve each side of the narrow channel between the shoes.
+            p.mesh.cols = cols.max(48);
+            p.mesh.rows = rows.max(64);
+        }
+        let Mesh { cols, rows } = p.mesh;
         p.levels = read(&p.image)
             .and_then(|data| texture(&data, p.mesh))
             .with_context(|| format!("{id} image {}", p.image))?;
+        if combined && p.role == Torso {
+            let f = a.landmarks.face_width;
+            let [cx, by] = a.landmarks.body_pivot;
+            p.joined = crate::fit::joined_legs(p, cx, by + crate::constants::HIP * f, f);
+        }
         for j in 0..=rows {
             for i in 0..=cols {
                 p.grid.push([
@@ -355,6 +388,7 @@ pub fn load_bytes(
         }
     }
     ensure!(head, "parts.role: missing head");
+    crate::fit::fit(&mut a, painted_lips);
     Ok(a)
 }
 

@@ -125,7 +125,7 @@ function stop() {
 | `setMouthShape("rest")` | `hello.mouthShapes` から選択。口形と表情では後に指定した口の設定が優先される。 |
 | `setParam("mouthOpen", 0.5)` | `hello.params` の ID と範囲を使う。口角を維持する場合は開きだけを変更。 |
 | `setPart("hair_back", false)` | `hello.parts` の ID と表示の真偽値。 |
-| `walk({ action: "walk", speed: 1, softness: 0.5 })` | `hello.canWalk` が真のときに使用。動作は walk、forward、stop、reset。速度 0.5〜1.8、柔らかさ 0〜1。 |
+| `walk({ action: "walk", speed: 1, softness: 0.5 })` | `hello.canWalkInPlace` または `hello.canWalk` が真なら walk、stop、reset を使用可能。forward と脚の手動操作には `hello.canWalk` が必要。速度 0.5〜1.8、柔らかさ 0〜1。 |
 | `reset()` | 手動値・プリセット遷移と歩行を初期化。ビュー、モード、パーツ表示、自動動作の設定は維持。 |
 
 ## 開発とテスト

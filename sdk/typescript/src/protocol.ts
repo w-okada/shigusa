@@ -29,7 +29,10 @@ export interface Hello {
   params: readonly { id: string; min: number; max: number; default: number }[];
   expressions: readonly string[];
   mouthShapes: readonly string[];
+  /** Six-step approach and manual leg controls. */
   canWalk: boolean;
+  /** Includes portraits that can play the upper-body walk cycle. */
+  canWalkInPlace?: boolean;
   cores: number;
   config: VideoConfig;
   view: View;
@@ -107,6 +110,7 @@ export function parseEvent(text: string): Hello | WalkEvent | Stats | undefined 
   switch (msg.type) {
     case "hello":
       if (typeof msg.character === "string" && typeof msg.canWalk === "boolean" &&
+          (msg.canWalkInPlace === undefined || typeof msg.canWalkInPlace === "boolean") &&
           Array.isArray(msg.characters) && msg.characters.every(c =>
             object(c) && typeof c.id === "string" && typeof c.name === "string") &&
           msg.characters.some(c => c.id === msg.character) &&

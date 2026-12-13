@@ -47,6 +47,35 @@ def run(page, url, out):
     }""")
     page.screenshot(path=out / "viewer.png")
 
+    def check_walk():
+        gait = page.locator("#gait")
+        if not page.is_visible("#legs"):
+            return
+        step = gait.locator('[data-key="walk"]')
+        stop = gait.locator('[data-key="stop"]')
+        step.click()
+        page.wait_for_function("gait === 'walk'")
+        page.wait_for_timeout(420)
+        index = page.locator("#character").evaluate("s => s.selectedIndex")
+        page.screenshot(path=out / f"walk-{index}.png")
+        stop.click()
+        page.wait_for_function("gait === 'stop'")
+        forward = gait.locator('[data-key="forward"]')
+        if forward.is_visible():
+            assert page.is_visible("#param-legL")
+            page.fill("#speed", "1.8")
+            forward.click()
+            page.wait_for_function("gait === 'forward'")
+            page.wait_for_function("gait === 'stop'", timeout=7000)
+            assert page.is_enabled("#param-legL")
+            page.click("#home")
+        else:
+            assert page.is_hidden("#param-legL") and page.is_hidden("#home")
+
+    if page.input_value("#character") == "generated-32fbbce5a422e01ff530b4c51b9edde5":
+        assert page.is_visible("#legs") and page.is_hidden('[data-key="forward"]')
+    check_walk()
+
     # Verify both sources and the cost gate without submitting a paid request.
     page.click("#createCharacter")
     page.fill("#newName", "画面テスト")
@@ -135,6 +164,7 @@ def run(page, url, out):
         page.select_option("#character", index=1)
         page.wait_for_timeout(500)
         capture("second")
+        check_walk()
     page.set_viewport_size({"width": 390, "height": 840})
     page.screenshot(path=out / "mobile.png", full_page=True)
     assert page.evaluate("document.body.scrollWidth<=innerWidth")

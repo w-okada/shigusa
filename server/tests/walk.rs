@@ -264,3 +264,76 @@ fn interrupted_steps_blend_from_the_current_pose() {
     }
     assert_eq!(&previous[LEG_L..=KNEE_R], &[0.; 4]);
 }
+
+#[test]
+fn portrait_offers_in_place_motion_without_leg_controls() {
+    let (bust, path) = common::fixture();
+    std::fs::remove_dir_all(path).unwrap();
+    let cast = [bust];
+    let mut s = Session::new(&cast[0]);
+    let hello = s.hello(&cast, 1);
+    assert_eq!(hello["canWalk"], false);
+    assert_eq!(hello["canWalkInPlace"], true);
+    assert_eq!(
+        s.apply(r#"{"type":"walk","action":"forward"}"#, &cast),
+        None
+    );
+    assert_eq!(
+        s.apply(r#"{"type":"param","id":"legR","value":1}"#, &cast),
+        None
+    );
+    s.animator.breath = false;
+    s.animator.sway = false;
+    let rest = s.step(&cast, 0.);
+    s.apply(r#"{"type":"walk","action":"walk"}"#, &cast)
+        .unwrap();
+    let moving = s.step(&cast, 0.28);
+    assert_ne!(rest[0].vertices, moving[0].vertices);
+    s.apply(r#"{"type":"walk","action":"stop"}"#, &cast)
+        .unwrap();
+    assert_eq!(s.step(&cast, 0.4)[0].vertices, rest[0].vertices);
+}
+
+#[test]
+fn combined_artwork_needs_two_separated_legs() {
+    let (_, path) = common::fixture();
+    let file = path.join("avatar.json");
+    let mut data: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    data["canvas"]["height"] = 2400.into();
+    data["content"] = serde_json::json!({"top":48,"bottom":2300,"cut":false});
+    data["tuning"] = serde_json::json!({"fixedFromY":1250});
+    let torso = data["parts"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|p| p["role"] == "torso")
+        .unwrap();
+    torso["rect"] = serde_json::json!({"x":280,"y":476,"w":400,"h":1824});
+    std::fs::write(file, data.to_string()).unwrap();
+    let image = path.join("parts/torso.png");
+    let mut pixels = vec![0xffffffff; 400 * 1824];
+    save(&image, 400, 1824, &pixels).unwrap();
+    assert!(!load(&path).unwrap().can_walk());
+    for row in pixels.chunks_exact_mut(400).skip(1100) {
+        row[160..240].fill(0);
+    }
+    save(&image, 400, 1824, &pixels).unwrap();
+    let a = load(&path).unwrap();
+    std::fs::remove_dir_all(path).unwrap();
+    assert!(a.can_walk());
+    let i = a.parts.iter().position(|p| p.role == Role::Torso).unwrap();
+    let torso = &a.parts[i];
+    for side in [0, 1] {
+        let mut p = DEFAULT;
+        p[KNEE_L + side] = 1.;
+        let pose = deform(&a, &p);
+        for (j, q) in torso.grid.iter().enumerate().filter(|(_, q)| q[1] > 2290.) {
+            if usize::from(q[0] >= 480.) == side {
+                assert!(pose[i].vertices[j][1] < q[1] - 90.);
+            } else {
+                near(pose[i].vertices[j], *q);
+            }
+        }
+    }
+}

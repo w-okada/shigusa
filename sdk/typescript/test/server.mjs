@@ -45,7 +45,10 @@ test("live Shigusa session, controls, format switch and reconnect", { timeout: 1
   for (const { id } of hello.characters) {
     const selected = await client.setCharacter(id);
     assert.equal(selected.character, id);
-    if (selected.canWalk) {
+    if (!selected.canWalk) {
+      assert.throws(() => client.walk({ action: "forward" }), /cannot walk/);
+    }
+    if (selected.canWalk || selected.canWalkInPlace) {
       const action = new Promise(resolve => {
         const off = client.onWalk(event => {
           if (event.action === "walk") { off(); resolve(event); }

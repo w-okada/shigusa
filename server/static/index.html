@@ -286,7 +286,10 @@
     #walkStyle input {
       margin: 0;
     }
-    #legParams {
+    #gait.portrait {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    #legParams:not(:empty) {
       display: grid;
       gap: 8px;
     }
@@ -365,7 +368,7 @@
       </section>
       <section id="legs" hidden>
         <div class="row">
-          <h2>歩行と脚の操作</h2>
+          <h2 id="walkTitle">歩行デモ</h2>
           <button id="home">立ち位置を戻す</button>
         </div>
         <div class="actions" id="gait"></div>
@@ -880,7 +883,11 @@
       $(legNames[id] ? "legParams" : "manual").append(label);
     }
     function controls(m) {
-      $("legs").hidden = !m.canWalk;
+      $("legs").hidden = !(m.canWalk || m.canWalkInPlace);
+      $("walkTitle").textContent = m.canWalk ? "歩行デモと脚の操作" : "歩行デモ（上半身）";
+      $("gait").classList.toggle("portrait", !m.canWalk);
+      $("gait").querySelector('[data-key="forward"]').hidden = !m.canWalk;
+      $("home").hidden = !m.canWalk;
       $("stream").classList.toggle("full", !!m.canWalk);
       $("character").replaceChildren(
         ...m.characters.map(

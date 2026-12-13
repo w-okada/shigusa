@@ -20,6 +20,17 @@ test("WASM worker loads avatars, controls the renderer and switches AVF1 formats
   const hello = await client.connect();
   assert.equal(hello.character, "second");
   assert.equal(hello.config.simd, false);
+  assert.equal(hello.canWalk, false);
+  assert.equal(hello.canWalkInPlace, true);
+  assert.throws(() => client.walk({ action: "forward" }), /cannot walk forward/);
+  const walking = new Promise(resolve => {
+    const off = client.onWalk(event => {
+      if (event.action === "walk") { off(); resolve(event); }
+    });
+  });
+  client.walk({ action: "walk" });
+  assert.equal((await walking).character, "second");
+  client.walk({ action: "stop" });
   assert.equal(hello.cores, 1);
   assert.equal(frame.payload.length, 240 * 320 * 3 / 2);
   const first = frame;

@@ -67,8 +67,21 @@ impl Stride {
         self.project([x + self.shift, y - self.rise], z)
     }
     pub fn leg(&self, part: &Part, side: usize) -> LegPose {
-        let [kx, ky] = part.anchor;
-        let ay = part.ankle_y.unwrap();
+        self.solve(part.anchor, part.ankle_y.unwrap(), side, self.inset[side])
+    }
+    pub fn joined(&self, rig: &crate::fit::JoinedLegs) -> [LegPose; 2] {
+        let knee = (self.center[1] + rig.ankle) * 0.5;
+        std::array::from_fn(|side| {
+            // The shoes share a mesh. Limit inward travel to keep their order.
+            self.solve(
+                [rig.centers[side], knee],
+                rig.ankle,
+                side,
+                self.inset[side].min(0.12),
+            )
+        })
+    }
+    fn solve(&self, [kx, ky]: Point, ay: f64, side: usize, inset: f64) -> LegPose {
         let hip = self.center[1];
         let thigh = ky - hip;
         let shin = ay - ky;
@@ -82,9 +95,11 @@ impl Stride {
         let bend = (thigh * thigh - along * along).max(0.).sqrt();
         let knee_y = hip - self.rise + (dy * along - foot_z * bend) / length;
         let knee_z = (foot_z * along + dy * bend) / length;
-        let inset = (self.center[0] - kx) * self.inset[side];
+        let inset = (self.center[0] - kx) * inset;
         let inward = (self.center[0] - kx - inset) * 0.21 * lift;
         LegPose {
+            anchor: [kx, ky],
+            ankle: ay,
             knee: [
                 kx + self.shift * 0.46 + inward + inset * 0.68,
                 knee_y,
@@ -96,14 +111,16 @@ impl Stride {
     }
 }
 pub(crate) struct LegPose {
+    anchor: Point,
+    ankle: f64,
     knee: [f64; 3],
     foot: [f64; 3],
     lift: f64,
 }
 impl LegPose {
     pub fn vertex(&self, s: &Stride, part: &Part, [x, y]: Point) -> Point {
-        let [kx, ky] = part.anchor;
-        let ay = part.ankle_y.unwrap();
+        let [kx, ky] = self.anchor;
+        let ay = self.ankle;
         let [nx, ny, nz] = self.knee;
         let [fx, fy, fz] = self.foot;
         let mix = |a: f64, b: f64, t: f64| a + (b - a) * t;

@@ -37,7 +37,23 @@ impl Session {
         }
     }
     pub fn step(&mut self, cast: &[Avatar], dt: f64) -> Vec<Pose> {
-        deform(&cast[self.index], &self.animator.step(dt))
+        let a = &cast[self.index];
+        let p = self.animator.step(dt);
+        let mut poses = deform(a, &p);
+        if p[WALK_WEIGHT] > 0. && !a.can_walk() {
+            // In a portrait only the upper body is visible. Add the weight
+            // transfer to the existing arm swing and counter-rotation.
+            let f = a.landmarks.face_width;
+            let dx = f * 0.12 * p[SHIFT];
+            let dy = f * 0.10 * p[WALK_WEIGHT] * (1. - p[KNEE_L].max(p[KNEE_R]));
+            for pose in &mut poses {
+                for [x, y] in &mut pose.vertices {
+                    *x += dx;
+                    *y += dy;
+                }
+            }
+        }
+        poses
     }
 
     pub fn render(&self, cast: &[Avatar], poses: &[Pose]) -> Vec<u32> {
@@ -65,7 +81,7 @@ impl Session {
         json!({
             "type": "hello", "character": a.id, "characters": characters,
             "canvas": [a.canvas.width,a.canvas.height], "params": describe(a.can_walk()),
-            "canWalk": a.can_walk(),
+            "canWalk": a.can_walk(), "canWalkInPlace": a.can_walk_in_place(),
             "expressions": EXPRESSIONS.map(|e|e.0), "mouthShapes": MOUTHS.map(|e|e.0),
             "parts": parts, "config": config, "view": s.view,
             "cores": cores
@@ -132,12 +148,15 @@ impl Session {
                 }
                 a.set(id()?, v["value"].as_f64()?)?
             }
-            "walk" if cast[self.index].can_walk() => {
+            "walk" if cast[self.index].can_walk_in_place() => {
                 let action = match obj.get("action") {
                     Some(value) => Some(value.as_str()?),
                     None if obj.contains_key("speed") || obj.contains_key("softness") => None,
                     _ => return None,
                 };
+                if action == Some("forward") && !cast[self.index].can_walk() {
+                    return None;
+                }
                 let optional = |key: &str| match obj.get(key) {
                     Some(value) => value.as_f64().map(Some),
                     None => Some(None),

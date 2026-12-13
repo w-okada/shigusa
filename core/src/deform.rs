@@ -77,6 +77,10 @@ pub fn deform(a: &Avatar, p: &Params) -> Vec<Pose> {
         f * (1. - u).max(0.)
     };
     let chin_shift = t.yaw_height * dome(l.chin) * sy;
+    // The chin also rises when looking up. Keep the neck's painted jawline
+    // beneath the face as the head pitches independently of the chest.
+    let chin_rise = ((l.chin[1] - cy) * (1. - cp) + dome(l.chin) * DOME[2] * sp).max(0.);
+    let collar_lift = COLLAR_LIFT * chin_shift.abs() + 1.5 * chin_rise;
     let has_open = a.parts.iter().any(|r| r.role == MouthOpen);
     let lips = a
         .parts
@@ -96,6 +100,10 @@ pub fn deform(a: &Avatar, p: &Params) -> Vec<Pose> {
                 .as_ref()
                 .filter(|_| role == Leg)
                 .map(|s| s.leg(part, side));
+            let joined = stride
+                .as_ref()
+                .zip(part.joined.as_ref())
+                .map(|(s, rig)| (rig, s.joined(rig)));
             let sign = if side == 0 { 1. } else { -1. };
             let find = |role| {
                 a.parts
@@ -126,7 +134,8 @@ pub fn deform(a: &Avatar, p: &Params) -> Vec<Pose> {
             let vertices = part
                 .grid
                 .iter()
-                .map(|&q0| {
+                .enumerate()
+                .map(|(i, &q0)| {
                     if role == Leg {
                         return match (&stride, &leg) {
                             (Some(s), Some(l)) => l.vertex(s, part, q0),
@@ -197,7 +206,10 @@ pub fn deform(a: &Avatar, p: &Params) -> Vec<Pose> {
                                     )
                                 });
                                 q[0] = rest + (full - rest) * m;
-                                q[1] = close_gap(y, r, t.mouth_gap, lip, opening);
+                                q[1] = match part.closed_y.get(i) {
+                                    Some(&rest) => rest + (y - rest) * opening,
+                                    None => close_gap(y, r, t.mouth_gap, lip, opening),
+                                };
                             }
                             q[1] -= p[MOUTH_SMILE] * SMILE * f * corner;
                         }
@@ -235,9 +247,9 @@ pub fn deform(a: &Avatar, p: &Params) -> Vec<Pose> {
                                 // Hide the painted jaw under the head by extending the neck
                                 // upward, keeping its sides inside the collar.
                                 (
-                                    r.y + NECK[0] * (seam - r.y),
+                                    (seam - 0.5 * r.h / part.mesh.rows as f64).max(r.y),
                                     seam,
-                                    [q[0], q[1] - COLLAR_LIFT * chin_shift.abs()],
+                                    [q[0], q[1] - collar_lift],
                                 )
                             } else {
                                 (
@@ -246,7 +258,12 @@ pub fn deform(a: &Avatar, p: &Params) -> Vec<Pose> {
                                     [q[0] + chin_shift, q[1]],
                                 )
                             };
-                            blend(body(q), rigid(upper), 1. - smooth(start, end, y))
+                            let base = if part.seam_y.is_some() {
+                                [expand(x), y]
+                            } else {
+                                q
+                            };
+                            blend(body(base), rigid(upper), 1. - smooth(start, end, y))
                         }
                         _ => {
                             let dome = dome(q);
@@ -277,9 +294,16 @@ pub fn deform(a: &Avatar, p: &Params) -> Vec<Pose> {
                             }
                         }
                     };
-                    stride
-                        .as_ref()
-                        .map_or(posed, |s| s.upper(part, side, posed))
+                    let Some(s) = &stride else { return posed };
+                    let upper = s.upper(part, side, posed);
+                    if let Some((rig, legs)) = &joined {
+                        let weight = smooth(rig.start - 0.28 * f, rig.start + 0.68 * f, y);
+                        if weight > 0. {
+                            let leg = &legs[usize::from(x >= rig.split)];
+                            return blend(upper, leg.vertex(s, part, q0), weight);
+                        }
+                    }
+                    upper
                 })
                 .collect();
             Pose { vertices, opacity }
