@@ -67,6 +67,8 @@ class GenerationWorker(unittest.TestCase):
             self.assertFalse(run(self.work, self.out))
             args = generate.call_args.args[0].a
             self.assertEqual(args.input, self.work / "input.png")
+            self.assertEqual(args.aspect_ratio, "9:16")
+            self.assertEqual(args.image_size, "2K")
             self.assertIsNone(args.design)
             self.assertEqual(self.status(), {"stage": "incomplete", "missing": ["face"]})
             convert.assert_not_called()

@@ -16,17 +16,31 @@ from PIL import Image
 
 from .check import (
     EDITS,
+    FULL_BODY_RATIO,
     PROMPTS,
     SOLID,
     check,
     check_part,
     check_variant,
     edit_region,
+    full_body_canvas,
     read,
 )
 
 MODEL = "gemini-nano-banana-3"
 PRICES = {MODEL: (1.50, 7.50, 30.0)}
+
+
+def default_ratio(args):
+    if args.preset != "human":
+        return "1:1"
+    # Resume square portrait jobs in their original layout, including --only.
+    master = args.out / "master.png"
+    if master.exists():
+        with Image.open(master) as image:
+            if image.width == image.height:
+                return "1:1"
+    return FULL_BODY_RATIO
 
 
 def defects(key, img, ref=None, completion=None, area=None, limit=0.02):
@@ -80,6 +94,9 @@ class Generator:
         self.usage = Counter()
         self.lock = threading.Lock()
         self.client = None
+        if args.aspect_ratio is None:
+            args.aspect_ratio = default_ratio(args)
+        self.full_body = args.preset == "human" and args.aspect_ratio == FULL_BODY_RATIO
         self.layers = PROMPTS["layers"][args.preset]
         self.only = set(args.only.split(",")) if args.only else set(self.layers)
         if self.only - self.layers.keys():
@@ -181,6 +198,9 @@ class Generator:
             while (attempt := self.work / "attempts" / f"{key}-{number}.png").exists():
                 number += 1
             im.save(attempt)
+            if key == "master" and self.full_body and not full_body_canvas(*im.size):
+                # Do not cache the wrong layout or start paid extraction on it.
+                raise ValueError(f"Expected a 9:16 full-body master, got {im.size}")
             errors = defects(key, np.asarray(im), **checks)
             if not errors:
                 temp = path.with_suffix(".tmp")
@@ -241,15 +261,26 @@ class Generator:
             and a.design
             and ("design" in steps or make_master)
             and not self.make(
-                "design", src, PROMPTS["design"].format(description=a.design)
+                "design",
+                src,
+                PROMPTS["human_design" if self.full_body else "design"].format(
+                    description=a.design
+                ),
             )
         ):
             raise RuntimeError("design failed")
         if make_master:
             if not src.exists():
                 raise ValueError("Input image or --design required")
-            if not self.make("master", master, PROMPTS[a.preset], src):
+            key = "portrait" if a.preset == "human" and not self.full_body else a.preset
+            if not self.make("master", master, PROMPTS[key], src):
                 raise RuntimeError("master failed")
+        if not make_master and self.full_body and steps & {"parts", "variants"}:
+            with Image.open(master) as image:
+                if not full_body_canvas(*image.size):
+                    raise ValueError(
+                        "Expected a 9:16 full-body master before extracting parts"
+                    )
         if "parts" in steps:
             self.extract("master", master)
         if "variants" in steps:
@@ -293,7 +324,10 @@ def parser():
     p.add_argument("--max-changed", type=float, default=0.02)
     p.add_argument("--model", default=MODEL)
     p.add_argument("--image-size", default="2K")
-    p.add_argument("--aspect-ratio", default="1:1")
+    p.add_argument(
+        "--aspect-ratio",
+        help="Human: 9:16 full body by default, 1:1 for legacy portraits. Creature: 1:1.",
+    )
     p.add_argument("--thinking", choices=["minimal", "medium", "high"], default="high")
     return p
 

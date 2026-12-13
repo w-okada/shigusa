@@ -9,10 +9,11 @@ from types import SimpleNamespace as Obj
 from unittest.mock import Mock, patch
 
 import numpy as np
+from PIL import Image
+
 from shigusa_gen.check import check, check_part, check_variant, edit_region, find_shift
 from shigusa_gen.convert import convert, cut_chin, shoulders
 from shigusa_gen.generate import MODEL, Generator, defects, parser
-from PIL import Image
 
 
 def layer(*rectangles):
@@ -107,6 +108,75 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(avatar["tuning"], {"mouthOpenScale": 0.7})
         self.assertEqual(json.loads((out / "avatar.json").read_text()), avatar)
 
+    def test_full_body_preserves_source_pixels_and_feet(self):
+        for key, rects in {
+            "face": [(120, 24, 48, 60)],
+            "eye_white": [(128, 46, 9, 5), (151, 46, 9, 5)],
+            "mouth_closed": [(139, 68, 10, 2)],
+            "torso": [(100, 92, 88, 176), (105, 260, 32, 232), (151, 260, 32, 232)],
+            "arms": [(74, 92, 23, 165), (191, 92, 23, 165)],
+        }.items():
+            image = np.zeros((512, 288, 4), np.uint8)
+            for x, y, w, h in rects:
+                image[y : y + h, x : x + w] = [206, 142, 95, 255]
+            self.save(key, image)
+        out = self.root / "out"
+        avatar = convert(self.root, out)
+        self.assertEqual(avatar["canvas"], {"width": 288, "height": 512})
+        self.assertEqual(avatar["content"], {"top": 24, "bottom": 492, "cut": False})
+        self.assertEqual(avatar["landmarks"]["faceWidth"], 48)
+        self.assertEqual(avatar["landmarks"]["chin"], [144, 84])
+        self.assertLess(avatar["tuning"]["fixedFromY"], 492)
+        with Image.open(out / "preview.png") as preview:
+            self.assertEqual(preview.size, (288, 512))
+            for point in [(144, 24), (74, 256), (213, 256), (105, 491), (182, 491)]:
+                self.assertEqual(preview.getpixel(point), (206, 142, 95, 255))
+
+    def test_full_body_generation(self):
+        args = parser().parse_args(
+            [
+                "--out",
+                str(self.root),
+                "--design",
+                "blue shoes",
+                "--steps",
+                "master,parts",
+                "--only",
+                "torso",
+            ]
+        )
+        g = Generator(args)
+        self.assertEqual(g.config.image_config.aspect_ratio, "9:16")
+        self.assertEqual(g.config.image_config.image_size, "2K")
+        self.assertEqual(len(g.layers), 16)
+        image = Image.fromarray(layer((18, 6, 36, 116))[:, :72])
+        with patch.object(g, "request", return_value=image) as request:
+            g.run()
+        design, master, torso = [call.args[0] for call in request.call_args_list]
+        self.assertIn("blue shoes", design)
+        self.assertIn("feet", design)
+        self.assertIn("full-body", master)
+        self.assertIn("legs", torso)
+        self.assertIn("footwear", torso)
+
+    def test_wrong_master_stops_before_paid_extraction(self):
+        src = self.root / "input.png"
+        image = Image.fromarray(layer((12, 12, 100, 100)))
+        image.save(src)
+        g = Generator(parser().parse_args(["--out", str(self.root)]))
+        with (
+            patch.object(g, "request", return_value=image) as request,
+            self.assertRaisesRegex(ValueError, "9:16"),
+        ):
+            g.run()
+        request.assert_called_once()
+        self.assertFalse((self.root / "master.png").exists())
+
+    def test_resume_square_portrait(self):
+        Image.new("RGBA", (128, 128)).save(self.root / "master.png")
+        args = parser().parse_args(["--out", str(self.root), "--steps", "parts"])
+        self.assertEqual(Generator(args).config.image_config.aspect_ratio, "1:1")
+
     def test_duplicate_sleeves(self):
         self.save("face", layer((34, 10, 60, 72)))
         self.save("eye_white", layer((42, 38, 12, 6), (74, 38, 12, 6)))
@@ -175,7 +245,9 @@ class Pipeline(unittest.TestCase):
     def test_resume_usage(self):
         src = self.root / "input.png"
         Image.fromarray(layer((20, 20, 88, 88))).save(src)
-        args = parser().parse_args(["--out", str(self.root), "--steps", "master"])
+        args = parser().parse_args(
+            ["--out", str(self.root), "--steps", "master", "--aspect-ratio", "1:1"]
+        )
         g = Generator(args)
         client = g.client = Mock()
         usage = Obj(

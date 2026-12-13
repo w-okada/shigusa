@@ -456,7 +456,7 @@
           </label>
           <label>種類
             <select id="newPreset">
-              <option value="human">人物（上半身）</option>
+              <option value="human">人物（全身・9:16）</option>
               <option value="creature">生き物（全身）</option>
             </select>
           </label>
@@ -479,12 +479,12 @@
             <strong id="fileLabel">画像を選択、またはここにドロップ</strong>
             <span>PNG・JPEG・WebP　10 MB まで</span>
           </label>
-          <div class="caption">顔や体が隠れていない、1人の正面絵がおすすめです。</div>
+          <div class="caption">髪の先から足先まで見える、1人の正面絵がおすすめです。画像にない部分は生成時に補います。</div>
         </div>
         <div id="promptPanel" hidden>
           <label for="newPrompt">キャラクターの説明</label>
           <textarea id="newPrompt" maxlength="2000" rows="5" placeholder="例　栗色のショートヘアに丸い眼鏡。水色のシャツを着た、穏やかな表情の女性。柔らかな水彩画風。"></textarea>
-          <div class="caption">髪型、服、表情、画風などを日本語で指定できます。</div>
+          <div class="caption">髪型、服、靴、表情、画風などを日本語で指定できます。</div>
         </div>
       </div>
       <div id="jobPanel" role="status" hidden>

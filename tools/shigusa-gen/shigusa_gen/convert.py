@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter, maximum_filter, minimum_filter
 
-from .check import read
+from .check import full_body_canvas, read
 from .collar import fit_collar
 
 WIDTH, HEIGHT, PAD, SOLID = 960, 1280, 8, 24
@@ -197,6 +197,10 @@ def convert(
         raise ValueError(f"Missing layers: {sorted(missing)}")
     if len({v.shape for v in layers.values()}) != 1:
         raise ValueError("Layer size mismatch")
+    height, width = next(iter(layers.values())).shape[:2]
+    full_body = human and full_body_canvas(width, height)
+    if not full_body:
+        width, height = WIDTH, HEIGHT
     eyes = box(layers.get("eye_white", layers.get("iris")))
     cx, eye = center(eyes)
     if human:
@@ -209,8 +213,14 @@ def convert(
         )
         base = cut_chin(face, cx, my, eye)
         x, _, r, _ = box(face)
-        scale = 240 / (r - x)
-        target = 440
+        if full_body:
+            # Keep the original coordinates and texture detail down to the feet.
+            f = r - x
+            scale, ox, oy = 1, 0, 0
+        else:
+            f = 240
+            scale = f / (r - x)
+            target = 440
     else:
         x, _, r, _ = box(layers["head"])
         left, top, right, bottom = zip(*(box(i) for i in layers.values()))
@@ -221,14 +231,21 @@ def convert(
             WIDTH * 0.94 / (2 * max(cx - min(left), max(right) - cx)),
         )
         target = 80
-    ox, oy = round(480 - cx * scale), round(target - base * scale)
-    cx = cx * scale + ox
-    for k in list(layers):
-        layers[k] = place(
-            layers[k], scale, ox, oy + (neck_offset if k == "neck" else 0)
-        )
-        if not box(layers[k]):
-            del layers[k]
+    if not full_body:
+        ox, oy = round(width / 2 - cx * scale), round(target - base * scale)
+        cx = cx * scale + ox
+        for k in list(layers):
+            layers[k] = place(
+                layers[k], scale, ox, oy + (neck_offset if k == "neck" else 0)
+            )
+            if not box(layers[k]):
+                del layers[k]
+    elif neck_offset and "neck" in layers:
+        shifted = Image.new("RGBA", (width, height))
+        shifted.paste(Image.fromarray(layers["neck"]), (0, neck_offset))
+        layers["neck"] = np.array(shifted)
+        if not box(layers["neck"]):
+            del layers["neck"]
     if required - layers.keys():
         raise ValueError("Required layer outside canvas")
     neck_seam = None
@@ -252,7 +269,6 @@ def convert(
     boxes = {k: box(v) for k, v in layers.items()}
     eye = center(boxes.get("eye_white", boxes.get("iris")))[1]
     if human:
-        f = 240
         chin = base * scale + oy
         hh = chin - min(
             [boxes[k][1] for k in ("hair_back", "hair_front") if k in boxes]
@@ -285,13 +301,15 @@ def convert(
         "mouth": center(mouth) if mouth else [cx, default_mouth],
     }
     (to / "parts").mkdir(parents=True, exist_ok=True)
-    preview = Image.new("RGBA", (WIDTH, HEIGHT))
+    preview = Image.new("RGBA", (width, height))
     parts = []
     ids = set()
-    top, bottom = HEIGHT, 0
+    top, bottom = height, 0
     for key, role, (cols, rows), depth, sway in mapping:
         if key not in layers:
             continue
+        if full_body and role == "torso":
+            rows = 32
         if key == "hair_side" and boxes[key][3] < chin:
             sway = None
         for side in ["left", "right"] if role in SPLIT else [None]:
@@ -318,8 +336,8 @@ def convert(
             x, y, r, d = (
                 max(0, x - PAD),
                 max(0, y - PAD),
-                min(WIDTH, r + PAD),
-                min(HEIGHT, d + PAD),
+                min(width, r + PAD),
+                min(height, d + PAD),
             )
             pid = "collar_back" if key == "collar_back" else role
             if side:
@@ -361,9 +379,9 @@ def convert(
         "format": "cpu-avatar",
         "version": 1,
         "name": name or to.name,
-        "canvas": {"width": WIDTH, "height": HEIGHT},
+        "canvas": {"width": width, "height": height},
         "landmarks": marks,
-        "content": {"top": top, "bottom": bottom, "cut": human},
+        "content": {"top": top, "bottom": bottom, "cut": human and not full_body},
         "parts": parts,
     }
     tuning = {
@@ -371,6 +389,9 @@ def convert(
         for k, v in [("mouthOpenScale", mouth_open_scale), ("jawDrop", jaw_drop)]
         if v is not None
     }
+    if full_body and neck + 3 * f < bottom:
+        # Let torso motion taper off below the hip (2.5 face widths from neck).
+        tuning["fixedFromY"] = neck + 3 * f
     if tuning:
         avatar["tuning"] = tuning
     preview.save(to / "preview.png")

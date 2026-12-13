@@ -8,11 +8,17 @@ import numpy as np
 from PIL import Image
 
 PROMPTS = json.loads(Path(__file__).with_name("prompts.json").read_text())
+FULL_BODY_RATIO = "9:16"
 SOLID, OPAQUE, CLEAR = 0.5, 0.95, 0.05
 EDITS = {
     "eyes_closed": (["eye_white", "eye_line", "iris"], 0.02),
     "mouth_open": (["mouth_closed"], 0.04),
 }
+
+
+def full_body_canvas(width, height):
+    # Allow rounding to the model's pixel grid. Legacy human sheets are square.
+    return abs(width / height - 9 / 16) < 0.01
 
 
 def read(path):
