@@ -3,6 +3,10 @@ use shigusa::avatar::{Avatar, load, save};
 use std::path::{Path, PathBuf};
 
 pub fn generate(dir: &Path) {
+    generate_shapes(dir, false);
+}
+
+fn generate_shapes(dir: &Path, full: bool) {
     std::fs::create_dir_all(dir.join("parts")).unwrap();
     let mut parts = vec![];
     // Left-hand shapes are reflected about x=480, including anchors.
@@ -58,6 +62,17 @@ pub fn generate(dir: &Path) {
             parts.push(part);
         }
     };
+    if full {
+        shape(
+            "leg",
+            [260, 1400, 200, 960],
+            0x455487,
+            false,
+            true,
+            [8, 32],
+            json!({"anchor":[360,1720],"ankleY":2160}),
+        );
+    }
     let skin = 0xffdbb4;
     let ink = 0x281c35;
     shape(
@@ -89,7 +104,7 @@ pub fn generate(dir: &Path) {
     );
     shape(
         "torso",
-        [312, 476, 336, 484],
+        [312, 476, 336, if full { 1080 } else { 484 }],
         0x4a94aa,
         false,
         false,
@@ -231,19 +246,43 @@ pub fn generate(dir: &Path) {
         [4, 8],
         json!({"anchor":[480,122],"sway":{"channel":"extra","direction":"up"}}),
     );
-    let data = json!({"format":"cpu-avatar","version":1,"name":"Test","canvas":{"width":960,"height":1280},"content":{"top":48,"bottom":960,"cut":true},"landmarks":{"faceWidth":240,"headCenter":[480,305],"headPivot":[480,430],"bodyPivot":[480,476],"chin":[480,440],"mouth":[480,368]},"parts":parts});
+    let mut data = json!({"format":"cpu-avatar","version":1,"name":"Test","canvas":{"width":960,"height":1280},"content":{"top":48,"bottom":960,"cut":true},"landmarks":{"faceWidth":240,"headCenter":[480,305],"headPivot":[480,430],"bodyPivot":[480,476],"chin":[480,440],"mouth":[480,368]},"parts":parts});
+    if full {
+        data["canvas"]["height"] = json!(2560);
+        data["content"] = json!({"top":48,"bottom":2360,"cut":false});
+        data["tuning"] = json!({"fixedFromY":1450});
+        for part in data["parts"].as_array_mut().unwrap() {
+            if part["role"] == "arm" {
+                part["seamY"] = json!(540);
+            }
+        }
+    }
     std::fs::write(
         dir.join("avatar.json"),
         serde_json::to_vec_pretty(&data).unwrap(),
     )
     .unwrap();
 }
-pub fn fixture() -> (Avatar, PathBuf) {
-    let path = std::env::temp_dir().join(format!(
+fn fixture_path() -> PathBuf {
+    std::env::temp_dir().join(format!(
         "shigusa-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
-    ));
+    ))
+}
+
+#[allow(dead_code)]
+pub fn full() -> Avatar {
+    let path = fixture_path();
+    generate_shapes(&path, true);
+    let mut avatar = load(&path).unwrap();
+    std::fs::remove_dir_all(path).unwrap();
+    avatar.id = "full".into();
+    avatar
+}
+
+pub fn fixture() -> (Avatar, PathBuf) {
+    let path = fixture_path();
     generate(&path);
     (load(&path).unwrap(), path)
 }

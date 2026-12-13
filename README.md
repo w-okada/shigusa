@@ -21,7 +21,7 @@ cargo run --release --locked -- serve
 
 [http://localhost:8090/](http://localhost:8090/) を開きます。最初はポインターに追従します。「デモ」で会話の動き、「手動」でパラメーターによる操作を試せます。呼吸を手動で変えるには「呼吸」をオフにします。
 
-キャラクター欄で、初期表示の「あかり」（上半身、`akari`）、[「あかり（全身）」](server/assets/akari-full/preview.png)（`akari-full`）、[「みさき（写実・全身）」](server/assets/misaki/preview.png)（`misaki`）、追加生成した「あで」を選べます。みさきは架空の成人女性を描いた写実的な 2D アバターです。全身版を選ぶと「歩行と脚の操作」が表示されます。追従、デモ、手動のどのモードでも利用できます。
+同梱キャラクターは[「あで」](server/assets/generated-32fbbce5a422e01ff530b4c51b9edde5/preview.png)（上半身）です。左右の脚パーツを持つキャラクターを追加して選ぶと、「歩行と脚の操作」が表示されます。追従、デモ、手動のどのモードでも利用できます。
 
 - 停止中は画面左と画面右の脚を別々に調整できます。「前後」は右に動かすと足を手前に出し、「膝」は右に動かすと膝を曲げて足を上げます。
 - 「その場歩行」は停止するまで続きます。「前進（6歩）」を押すと、少し引いた画角から手前まで歩き、自動で止まります。再度押すと最初から再生します。速さは 0.5〜1.8 倍です。
@@ -55,15 +55,12 @@ systemctl --user status shigusa.service
 
 ### 静止画と計測
 
-`server/` で実行します。キャラクターIDは `assets/` 直下のディレクトリ名です。
+`server/` で実行します。同梱の「あで」だけならキャラクターの指定は不要です。複数あるときは `--character` に `assets/` 直下のディレクトリ名を指定できます。
 
 ```sh
-cargo run --release -- snapshot --character akari --width 648 --out pose.png headYaw=0.6 mouthOpen=0.5
-cargo run --release -- snapshot --character akari-full --width 864 --out full.png mouthSmile=0.8 armL=0.4
-cargo run --release -- snapshot --character akari-full --out step.png kneeL=0.8 legR=0.4
-cargo run --release -- snapshot --character misaki --zoom 3 --pan-y -1.91 --out portrait.png mouthOpen=0.5
-cargo run --release -- bench --character akari --width 432 --threads 1 --frames 300
-cargo run --release -- bench --character akari --width 864 --threads 1 --fps 30 --max-error 0
+cargo run --release -- snapshot --width 648 --out pose.png headYaw=0.6 mouthOpen=0.5
+cargo run --release -- bench --width 432 --threads 1 --frames 300
+cargo run --release -- bench --width 864 --threads 1 --fps 30 --max-error 0
 cargo run --release --example fixture
 ```
 
@@ -94,7 +91,7 @@ uv run --project tools/shigusa-gen convert work/akari --to work/akari-preview --
 
 `--collar` は「あかり」の襟の形に合わせて首と服を重ねるための設定です。`--sleeve-seams 308 652` は胴体に描かれた左右の袖を切り分け、腕のレイヤーと二重に表示されるのを防ぎます。これらの値は別の素材には流用せず、必要な場合のみ [9 章](docs/009_conversion.md) に従って指定します。
 
-この例は `work/akari/` が手元にある場合に使えます。調整済みの配信素材を保護するため、変換結果を `work/akari-preview/` に出力します。`work/akari/` はローカルの作業データです。母版・全試行・レイヤー・利用量を含むため保管してください。配信時は [変換済みの素材](server/assets/akari/) だけを使います。検査結果は `report.json`、重ね直しと差分は `preview/` に出ます。変換は出力先の同名ファイルを更新します。
+この例は `work/akari/` が手元にある場合に使えます。調整済みの配信素材を保護するため、変換結果を `work/akari-preview/` に出力します。`work/akari/` はローカルの作業データです。母版・全試行・レイヤー・利用量を含むため保管してください。配信時は変換済みの素材だけを使います。検査結果は `report.json`、重ね直しと差分は `preview/` に出ます。変換は出力先の同名ファイルを更新します。
 
 ### 新規生成（有料）
 

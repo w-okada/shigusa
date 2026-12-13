@@ -302,12 +302,7 @@ fn sleeves_follow_torso_at_seam_and_swing_at_edge() {
 
 #[test]
 fn standing_avatar_keeps_feet_planted_and_shoulders_attached() {
-    let a = load(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("assets/akari-full")
-            .as_path(),
-    )
-    .unwrap();
+    let a = common::full();
     let torso = a
         .parts
         .iter()
@@ -349,10 +344,18 @@ fn standing_avatar_keeps_feet_planted_and_shoulders_attached() {
     }
 }
 
+fn face_cases() -> [Avatar; 2] {
+    let ade = load(std::path::Path::new(
+        "assets/generated-32fbbce5a422e01ff530b4c51b9edde5",
+    ))
+    .unwrap();
+    [ade, common::full()]
+}
+
 #[test]
-fn bundled_faces_turn_relative_to_the_outline() {
-    for name in ["akari", "akari-full", "misaki"] {
-        let a = load(&std::path::Path::new("assets").join(name)).unwrap();
+fn faces_turn_relative_to_the_outline() {
+    for a in face_cases() {
+        let name = &a.name;
         let head = a
             .parts
             .iter()
@@ -384,10 +387,10 @@ fn bundled_faces_turn_relative_to_the_outline() {
 }
 
 #[test]
-fn bundled_faces_show_one_variant_throughout_blinks_and_speech() {
+fn faces_show_one_variant_throughout_blinks_and_speech() {
     use Role::*;
-    for name in ["akari", "akari-full", "misaki"] {
-        let a = load(&std::path::Path::new("assets").join(name)).unwrap();
+    for a in face_cases() {
+        let name = &a.name;
         for n in 0..=100 {
             let mut p = DEFAULT;
             p[MOUTH_OPEN] = n as f64 / 100.;

@@ -184,12 +184,15 @@ fn reduction() {
 }
 
 #[test]
-fn akari_neck_stays_in_the_shirt_when_turning() {
+fn neck_stays_in_the_shirt_when_turning() {
     use shigusa::params::{HEAD_PITCH, HEAD_ROLL, HEAD_YAW};
-    let a = load(std::path::Path::new("assets/akari")).unwrap();
+    let mut a = fixture();
     let neck = a.parts.iter().position(|p| p.role == Role::Neck).unwrap();
-    // At native scale the collar starts at y=426. Isolate the neck so
-    // neither the chin nor the hair can hide a protruding edge in this test.
+    // Align the collar with the middle mesh row and isolate the neck so
+    // neither the chin nor the hair can hide a protruding edge.
+    let rect = a.parts[neck].rect;
+    let seam = rect.y + rect.h / 2.;
+    a.parts[neck].seam_y = Some(seam);
     let rest = single(&a, &deform(&a, &DEFAULT), &[neck], 960, 1280);
     for yaw in [-1., -0.8, 0.8, 1.] {
         for (pitch, roll) in [(0., 0.), (1., 1.), (-1., -1.), (1., -1.), (-1., 1.)] {
@@ -198,7 +201,7 @@ fn akari_neck_stays_in_the_shirt_when_turning() {
             p[HEAD_PITCH] = pitch;
             p[HEAD_ROLL] = roll;
             let turned = single(&a, &deform(&a, &p), &[neck], 960, 1280);
-            let collar = 426 * 960..588 * 960;
+            let collar = seam as usize * 960..(rect.y + rect.h) as usize * 960;
             assert!(
                 rest[collar.clone()] == turned[collar],
                 "neck moved in collar: {yaw} {pitch} {roll}"

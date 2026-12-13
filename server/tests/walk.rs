@@ -1,9 +1,7 @@
+mod common;
+use common::full;
 use shigusa::{avatar::*, deform::deform, params::*, server::Session};
-use std::path::Path;
 
-fn full() -> Avatar {
-    load(Path::new("assets/akari-full")).unwrap()
-}
 fn leg(a: &Avatar, side: Side) -> usize {
     a.parts
         .iter()
@@ -37,8 +35,9 @@ fn manual_legs_are_independent() {
 }
 
 #[test]
-fn misaki_keeps_room_between_shoes() {
-    let a = load(Path::new("assets/misaki")).unwrap();
+fn narrow_gait_keeps_room_between_shoes() {
+    let mut a = full();
+    a.tuning.walk_inset_scale = 0.36;
     let left = leg(&a, Side::Left);
     let right = leg(&a, Side::Right);
     for action in ["walk", "forward"] {
@@ -47,7 +46,7 @@ fn misaki_keeps_room_between_shoes() {
         for _ in 0..132 {
             let p = anim.step(1. / 30.);
             let poses = deform(&a, &p);
-            // Inner edges of the pumps, measured on the bottom mesh row.
+            // Sample one column inside each shoe on the bottom mesh row.
             let sole = |i: usize, col: usize| {
                 let mesh = a.parts[i].mesh;
                 poses[i].vertices[mesh.rows * (mesh.cols + 1) + col][0]
@@ -100,12 +99,15 @@ fn stance_shoe_stays_fixed_during_each_step() {
 }
 #[test]
 fn walk_controls_are_local_to_the_full_avatar() {
-    let cast = [load(Path::new("assets/akari")).unwrap(), full()];
+    let (mut bust, path) = common::fixture();
+    std::fs::remove_dir_all(path).unwrap();
+    bust.id = "bust".into();
+    let cast = [bust, full()];
     let mut s = Session::new(&cast[0]);
     let go = r#"{"type":"walk","action":"forward","speed":1.8}"#;
     assert_eq!(s.apply(go, &cast), None);
     assert_eq!(
-        s.apply(r#"{"type":"character","id":"akari-full"}"#, &cast),
+        s.apply(r#"{"type":"character","id":"full"}"#, &cast),
         Some(true)
     );
     for bad in [
@@ -136,7 +138,7 @@ fn walk_controls_are_local_to_the_full_avatar() {
     assert_eq!(s.animator.step(0.1)[LEG_L..], DEFAULT[LEG_L..]);
     s.apply(go, &cast).unwrap();
     s.animator.step(0.4);
-    s.apply(r#"{"type":"character","id":"akari"}"#, &cast)
+    s.apply(r#"{"type":"character","id":"bust"}"#, &cast)
         .unwrap();
     assert_eq!(s.animator.step(0.2)[LEG_L..], DEFAULT[LEG_L..]);
 }

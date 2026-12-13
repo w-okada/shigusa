@@ -23,7 +23,8 @@ def run(page, url, out):
     # Verify both sources and the cost gate without submitting a paid request.
     page.click("#createCharacter")
     page.fill("#newName", "画面テスト")
-    sample = Path(__file__).resolve().parents[2] / "server/assets/akari/preview.png"
+    assets = Path(__file__).resolve().parents[2] / "server/assets"
+    sample = assets / page.input_value("#character") / "preview.png"
     page.set_input_files("#sourceFile", sample)
     page.wait_for_function("document.getElementById('sourcePreview').naturalWidth > 0")
     assert page.is_disabled("#startGeneration")
