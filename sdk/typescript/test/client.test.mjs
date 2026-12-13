@@ -160,6 +160,8 @@ test("reconnect restores ordered controls once, skips forward and cancels retrie
   socket.receive(packet(123n));
   await connected;
   client.setMode("manual");
+  client.setView({ panY: -0.5 });
+  client.setView({ preset: "face" });
   client.setView({ zoom: 2 });
   client.setView({ panX: 1 });
   client.setParam("mouthOpen", 0.8);
@@ -177,7 +179,7 @@ test("reconnect restores ordered controls once, skips forward and cancels retrie
   assert.deepEqual(ws.commands, [
     { type: "config", format: "i420" },
     { type: "mode", value: "manual" },
-    { type: "view", zoom: 2, panX: 1 },
+    { type: "view", preset: "face", zoom: 2, panX: 1 },
     { type: "expression", id: "smile" },
     { type: "mouthShape", id: "a" },
     { type: "param", id: "mouthOpen", value: 0.5 },

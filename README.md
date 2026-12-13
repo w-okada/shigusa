@@ -24,7 +24,9 @@ cargo run --release --locked -- serve
 
 [http://localhost:8090/](http://localhost:8090/) を開きます。最初はポインターに追従します。「デモ」で会話の動き、「手動」でパラメーターによる操作を試せます。呼吸を手動で変えるには「呼吸」をオフにします。
 
-同梱キャラクターは[「あで」](server/assets/generated-32fbbce5a422e01ff530b4c51b9edde5/preview.png)（上半身）です。「歩行デモ（上半身）」の「その場歩行」で腕振りと体の上下動を試せます。全身で歩けるキャラクターでは「歩行デモと脚の操作」に「前進（6歩）」と脚のスライダーが加わります。追従、デモ、手動のどのモードでも利用できます。
+「画角」で **全身・ポートレイト・顔** を切り替えられます。配信解像度は変わりません。「画角の微調整とパラメーター」で倍率と位置を調整でき、同じ画角を選び直すと調整をリセットできます。
+
+同梱キャラクターは[「いと」](server/assets/generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5/preview.png)（全身）です。「歩行デモと脚の操作」で「その場歩行」「前進（6歩）」と脚のスライダーを試せます。上半身の素材では「歩行デモ（上半身）」で腕振りと体の上下動を再生できます。追従、デモ、手動のどのモードでも利用できます。
 
 - 全身の歩行には左右の脚パーツ、または胴体の画像に左右の脚が分かれて描かれた全身素材を使います。後者は `fixedFromY` のある素材で足元の透明な隙間から脚の位置を推定します。ロングドレスなどで判別できない場合は脚の操作を表示しません。
 - 全身の歩行に対応している場合、停止中は画面左と画面右の脚を別々に調整できます。「前後」は右に動かすと足を手前に出し、「膝」は右に動かすと膝を曲げて足を上げます。
@@ -43,7 +45,7 @@ cargo run --release --locked -- serve
 | macOS | `shigusa-macos-arm64`、`shigusa-macos-x64` |
 | TypeScript SDK（WASM 同梱） | `shigusa-typescript` |
 
-Actions の実行画面から対象の成果物を取得します。サーバーは中の tar.gz または zip も展開し、`assets/` がある場所で `./shigusa serve --host 127.0.0.1 --project-root .` を実行します。Windows では `.\shigusa.exe serve --host 127.0.0.1 --project-root .` を使います。配布用の素材は「あで」のみです。キャラクターの新規生成にはリポジトリの [生成ツール](tools/shigusa-gen/) が別途必要です。
+Actions の実行画面から対象の成果物を取得します。サーバーは中の tar.gz または zip も展開し、`assets/` がある場所で `./shigusa serve --host 127.0.0.1 --project-root .` を実行します。Windows では `.\shigusa.exe serve --host 127.0.0.1 --project-root .` を使います。配布用の素材は「いと」のみです。キャラクターの新規生成にはリポジトリの [生成ツール](tools/shigusa-gen/) が別途必要です。
 
 ### TypeScript アプリから使う
 
@@ -66,6 +68,7 @@ avatar.onFrame(frame => {
   console.log(frame.frameId, frame.timestampUs, frame.payload.byteLength);
 });
 await avatar.connect();
+avatar.setView({ preset: "portrait" });
 avatar.setMode("manual");
 avatar.setExpression("smile");
 // アプリの終了時に avatar.close() を呼ぶ。
@@ -75,7 +78,7 @@ avatar.setExpression("smile");
 
 ```ts
 const avatar = new ShigusaClient({
-  backend: "wasm", assets: "./assets/ade", format: "i420", width: 648, height: 864, fps: 30,
+  backend: "wasm", assets: "./assets/ito", format: "i420", width: 648, height: 864, fps: 30,
 });
 ```
 
@@ -94,6 +97,8 @@ WASM では Shigusa サーバーを起動せずに、同じ映像・操作 API �
 ```json
 {"type":"config","format":"i420"}
 ```
+
+画角は `{"type":"view","preset":"face"}` で指定します。`full`（全身）、`portrait`（ポートレイト）、`face`（顔）に対応しています。[SDK での画角の指定と微調整](docs/sdk.html#framing)も参照してください。
 
 #### AVF1 のフレーム構造
 
@@ -145,9 +150,10 @@ systemctl --user status shigusa.service
 
 ### 静止画と計測
 
-`server/` で実行します。同梱の「あで」だけならキャラクターの指定は不要です。複数あるときは `--character` に `assets/` 直下のディレクトリ名を指定できます。
+`server/` で実行します。同梱の「いと」だけならキャラクターの指定は不要です。複数あるときは `--character` に `assets/` 直下のディレクトリ名を指定できます。
 
 ```sh
+cargo run --release -- snapshot --preset portrait --width 648 --height 864 --out portrait.png
 cargo run --release -- snapshot --width 648 --out pose.png headYaw=0.6 mouthOpen=0.5
 cargo run --release -- bench --width 648 --threads 1 --frames 300 --format jpeg --jpeg-quality 85
 cargo run --release -- bench --width 648 --threads 1 --frames 300 --format i420

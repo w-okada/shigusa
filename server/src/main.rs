@@ -70,6 +70,9 @@ enum Command {
         width: usize,
         #[arg(long)]
         height: Option<usize>,
+        /// Frame the avatar before applying manual zoom and pan.
+        #[arg(long, value_parser = ["full", "portrait", "face"])]
+        preset: Option<String>,
         #[arg(long, allow_negative_numbers = true)]
         zoom: Option<f64>,
         #[arg(long, allow_negative_numbers = true)]
@@ -184,6 +187,7 @@ fn main() -> Result<()> {
             out,
             width,
             height,
+            preset,
             zoom,
             pan_x,
             pan_y,
@@ -191,7 +195,12 @@ fn main() -> Result<()> {
             params,
         } => {
             let a = select(&cast, character)?;
-            let mut view = if zoom.is_none() && pan_y.is_none() {
+            let mut view = if let Some(name) = preset {
+                View {
+                    preset: Some(serde_json::from_value(name.into())?),
+                    ..View::default()
+                }
+            } else if zoom.is_none() && pan_y.is_none() {
                 View::for_avatar(a)
             } else {
                 View::default()

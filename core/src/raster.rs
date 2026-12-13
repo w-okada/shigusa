@@ -2,12 +2,22 @@ use crate::{
     avatar::{Avatar, Level, Mesh, Part},
     deform::Pose,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 pub const BG: u32 = 0xff261e1c;
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ViewPreset {
+    Full,
+    Portrait,
+    Face,
+}
 
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct View {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preset: Option<ViewPreset>,
     pub zoom: f64,
     pub pan_x: f64,
     pub pan_y: f64,
@@ -15,6 +25,7 @@ pub struct View {
 impl Default for View {
     fn default() -> Self {
         Self {
+            preset: None,
             zoom: 1.,
             pan_x: 0.,
             pan_y: 0.,
@@ -30,10 +41,51 @@ impl View {
         let bottom = c.bottom / a.canvas.height as f64;
         let zoom = (if c.cut { 1.06 } else { 0.96 } - 0.04) / (bottom - top);
         Self {
+            preset: None,
             zoom,
             pan_x: 0.,
             pan_y: 1. - zoom - 2. * (0.04 - zoom * top),
         }
+    }
+
+    /// Resolve the crop in source coordinates at the requested aspect ratio.
+    /// Manual zoom stays centered on the crop, and pan uses output coordinates.
+    fn projection(self, a: &Avatar, w: f64, h: f64) -> (f64, f64, f64) {
+        let cw = a.canvas.width as f64;
+        let ch = a.canvas.height as f64;
+        let fit = (w / cw).min(h / ch);
+        let (scale, cx, cy) = match self.preset {
+            None => (fit, cw / 2., ch / 2.),
+            Some(ViewPreset::Full) => {
+                let full = Self::for_avatar(a);
+                let scale = fit * full.zoom;
+                (scale, cw / 2., ch / 2. + h * full.pan_y / (2. * scale))
+            }
+            Some(preset) => {
+                let l = &a.landmarks;
+                let f = l.face_width;
+                let [x, y] = l.head_center;
+                let top = a
+                    .content
+                    .as_ref()
+                    .map_or(y - f, |c| c.top)
+                    .clamp(y - 1.5 * f, y - 0.85 * f)
+                    - 0.16 * f;
+                // Include shoulders for a close-up and the chest for a portrait.
+                let (below_chin, min_width) = if preset == ViewPreset::Face {
+                    (0.70, 1.60)
+                } else {
+                    (2.15, 2.45)
+                };
+                let bottom = l.chin[1] + below_chin * f;
+                let height = (bottom - top).max(f);
+                ((h / height).min(w / (min_width * f)), x, top + height / 2.)
+            }
+        };
+        let scale = scale * self.zoom;
+        let tx = w * (1. + self.pan_x) * 0.5 - scale * cx;
+        let ty = h * (1. - self.pan_y) * 0.5 - scale * cy;
+        (scale, tx, ty)
     }
 }
 #[derive(Clone, Copy)]
@@ -397,11 +449,7 @@ pub fn render(a: &Avatar, poses: &[Pose], visible: &[bool], settings: Settings) 
     } = settings;
     let w = width as f64;
     let h = height as f64;
-    let cw = a.canvas.width as f64;
-    let ch = a.canvas.height as f64;
-    let scale = (w / cw).min(h / ch) * view.zoom;
-    let tx = (w * (1. + view.pan_x) - scale * cw) * 0.5;
-    let ty = (h * (1. - view.pan_y) - scale * ch) * 0.5;
+    let (scale, tx, ty) = view.projection(a, w, h);
     let surfaces: Vec<_> = a
         .parts
         .iter()

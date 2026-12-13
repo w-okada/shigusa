@@ -72,8 +72,6 @@ def run(page, url, out):
         else:
             assert page.is_hidden("#param-legL") and page.is_hidden("#home")
 
-    if page.input_value("#character") == "generated-32fbbce5a422e01ff530b4c51b9edde5":
-        assert page.is_visible("#legs") and page.is_hidden('[data-key="forward"]')
     check_walk()
 
     # Verify both sources and the cost gate without submitting a paid request.
@@ -81,6 +79,8 @@ def run(page, url, out):
     page.fill("#newName", "画面テスト")
     assets = Path(__file__).resolve().parents[2] / "server/assets"
     sample = assets / page.input_value("#character") / "preview.png"
+    if not sample.exists():
+        sample = sample.parent / "parts/head.png"
     page.set_input_files("#sourceFile", sample)
     page.wait_for_function("document.getElementById('sourcePreview').naturalWidth > 0")
     assert page.is_disabled("#startGeneration")
@@ -106,6 +106,19 @@ def run(page, url, out):
         capture(f"sway{i}", [90, 220, 900][i])
     press("manual")
     page.uncheck("#autoBlink")
+    assert page.locator('#framing [aria-pressed="true"]').get_attribute("data-key") == "full"
+    for preset in ["portrait", "face", "full"]:
+        press(preset)
+        assert page.locator(f'#framing [data-key="{preset}"]').get_attribute("aria-pressed") == "true"
+        capture("view-" + preset, 250)
+        if preset == "face":
+            page.evaluate("""() => {
+              const zoom = document.getElementById("param-zoom");
+              zoom.value = "1.3";
+              zoom.dispatchEvent(new Event("input"));
+            }""")
+            assert page.evaluate('view.zoom === 1.3 && view.preset === "face"')
+    assert page.input_value("#param-zoom") == "1"
     for key in [
         "neutral",
         "smile",

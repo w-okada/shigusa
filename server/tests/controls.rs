@@ -81,3 +81,36 @@ fn protocol() {
         (64, 2048, 32)
     );
 }
+
+#[test]
+fn view_presets_reset_adjustments_and_reject_invalid_updates() {
+    use shigusa::raster::ViewPreset;
+    let cast = [common::full()];
+    let mut s = Session::new(&cast[0]);
+    for (name, preset) in [
+        ("portrait", ViewPreset::Portrait),
+        ("face", ViewPreset::Face),
+        ("full", ViewPreset::Full),
+    ] {
+        let command = serde_json::json!({"type":"view", "preset":name}).to_string();
+        assert_eq!(s.apply(&command, &cast), Some(false));
+        assert_eq!(s.settings.view.preset, Some(preset));
+        assert_eq!(
+            s.hello(&cast, 1)["view"],
+            serde_json::json!({
+                "preset":name, "zoom":1.0, "panX":0.0, "panY":0.0
+            })
+        );
+        s.apply(
+            r#"{"type":"view","zoom":1.2,"panX":0.1,"panY":-0.1}"#,
+            &cast,
+        )
+        .unwrap();
+        assert_eq!(
+            s.apply(r#"{"type":"view","preset":"oops","zoom":2}"#, &cast),
+            None
+        );
+        assert_eq!(s.settings.view.preset, Some(preset));
+        assert_eq!(s.settings.view.zoom, 1.2);
+    }
+}

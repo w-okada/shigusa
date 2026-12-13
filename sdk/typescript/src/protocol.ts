@@ -11,7 +11,11 @@ export interface VideoConfig {
   jpegQuality: number;
 }
 
-export interface View { zoom: number; panX: number; panY: number }
+export type ViewPreset = "full" | "portrait" | "face";
+export interface View { preset?: ViewPreset; zoom: number; panX: number; panY: number }
+export function isViewPreset(value: unknown): value is ViewPreset {
+  return value === "full" || value === "portrait" || value === "face";
+}
 export interface Motion { autoBlink: boolean; breath: boolean; sway: boolean }
 export type Mode = "pointer" | "manual" | "demo";
 export interface Walk {
@@ -121,6 +125,7 @@ export function parseEvent(text: string): Hello | WalkEvent | Stats | undefined 
           Array.isArray(msg.canvas) && msg.canvas.length === 2 && msg.canvas.every(Number.isFinite) &&
           strings(msg.expressions) && strings(msg.mouthShapes) && Number.isFinite(msg.cores) &&
           object(msg.view) && numbers(msg.view, "zoom", "panX", "panY") &&
+          (msg.view.preset === undefined || isViewPreset(msg.view.preset)) &&
           object(msg.config) && numbers(msg.config, "width", "height", "fps", "threads", "maxError", "jpegQuality") &&
           typeof msg.config.simd === "boolean" && (msg.config.format === "jpeg" || msg.config.format === "i420")) {
         return msg as unknown as Hello;

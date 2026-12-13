@@ -15,7 +15,7 @@ from threading import Thread
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
-AVATAR = ROOT / "server/assets/generated-32fbbce5a422e01ff530b4c51b9edde5"
+AVATAR = ROOT / "server/assets/generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5"
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -35,7 +35,7 @@ def verify(directory):
             result = page.evaluate("""async () => {
               const { ShigusaClient } = await import("./sdk/index.js");
               const client = new ShigusaClient({
-                backend: "wasm", assets: "./assets/ade", width: 648, height: 864
+                backend: "wasm", assets: "./assets/ito", width: 648, height: 864
               });
               let frame;
               client.onFrame(f => { frame = f; });
@@ -66,7 +66,7 @@ def verify(directory):
                 return [hello.character, metrics];
               } finally { client.close(); }
             }""")
-            assert result[0] == "ade"
+            assert result[0] == "ito"
             print(browser.version, result)
             browser.close()
         finally:
@@ -79,5 +79,5 @@ if __name__ == "__main__":
         root = Path(tmp)
         (root / "index.html").write_text("<!doctype html><title>Shigusa WASM</title>")
         shutil.copytree(ROOT / "sdk/typescript/dist", root / "sdk")
-        shutil.copytree(AVATAR, root / "assets/ade")
+        shutil.copytree(AVATAR, root / "assets/ito")
         verify(root)

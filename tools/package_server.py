@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
-SAMPLE = "server/assets/generated-32fbbce5a422e01ff530b4c51b9edde5"
+SAMPLE = "server/assets/generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5"
 
 
 def collect(directory, executable):

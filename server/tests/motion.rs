@@ -345,11 +345,11 @@ fn standing_avatar_keeps_feet_planted_and_shoulders_attached() {
 }
 
 fn face_cases() -> [Avatar; 2] {
-    let ade = load(std::path::Path::new(
-        "assets/generated-32fbbce5a422e01ff530b4c51b9edde5",
+    let ito = load(std::path::Path::new(
+        "assets/generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5",
     ))
     .unwrap();
-    [ade, common::full()]
+    [ito, common::full()]
 }
 
 #[test]
@@ -461,8 +461,8 @@ fn painted_lips_keep_their_thickness_during_small_openings() {
         .map(|p| matches!(p.role, Role::MouthClosed | Role::MouthOpen))
         .collect();
     let settings = Settings {
-        width: 960,
-        height: 1280,
+        width: a.canvas.width as usize,
+        height: a.canvas.height as usize,
         bg: 0,
         ..Settings::default()
     };

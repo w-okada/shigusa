@@ -1,4 +1,4 @@
-import { range, type Hello, type Mode, type Motion, type View, type Walk } from "./protocol.js";
+import { isViewPreset, range, type Hello, type Mode, type Motion, type View, type Walk } from "./protocol.js";
 
 export type Control =
   | { type: "mode"; value: Mode }
@@ -37,6 +37,7 @@ export function validate(control: Control, hello: Hello) {
       range("y", c.y, -1, 1);
       break;
     case "view":
+      if (c.preset !== undefined && !isViewPreset(c.preset)) throw new RangeError("Invalid view preset");
       if (c.zoom !== undefined) range("zoom", c.zoom, 0.2, 4);
       if (c.panX !== undefined) range("panX", c.panX, -2, 2);
       if (c.panY !== undefined) range("panY", c.panY, -2, 2);
@@ -84,7 +85,8 @@ export class ControlState {
       return;
     }
     const key = c.type === "part" || c.type === "param" ? c.type + "/" + c.id : c.type;
-    const previous = this.saved.get(key);
+    // Selecting a preset resets any adjustments to the previous crop.
+    const previous = c.type === "view" && c.preset !== undefined ? undefined : this.saved.get(key);
     if (c.type === "walk" && c.action === "reset") {
       for (const id of legs) this.saved.delete("param/" + id);
     }

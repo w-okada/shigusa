@@ -1,6 +1,6 @@
 import { ShigusaClient } from "@shigusa/client";
 
-const character = "generated-32fbbce5a422e01ff530b4c51b9edde5";
+const character = "generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5";
 const assets = new URL("../../../server/assets/" + character, import.meta.url).href;
 const backends = [{ backend: "wasm", assets }];
 if (process.env.SHIGUSA_URL) backends.unshift({ backend: "websocket", url: process.env.SHIGUSA_URL });

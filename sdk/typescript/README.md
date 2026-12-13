@@ -23,13 +23,13 @@ npm install ./shigusa-client-0.2.0.tgz
 
 ## WASM でローカル描画する
 
-同梱の `server/assets/generated-32fbbce5a422e01ff530b4c51b9edde5/` をアプリの `assets/ade/` にコピーします。SDK の tgz はキャラクター素材を含みません。
+同梱の `server/assets/generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5/` をアプリの `assets/ito/` にコピーします。SDK の tgz はキャラクター素材を含みません。
 
 ```ts
 import { ShigusaClient } from "@shigusa/client";
 
 const avatar = new ShigusaClient({
-  backend: "wasm", assets: "./assets/ade", format: "i420", fps: 30,
+  backend: "wasm", assets: "./assets/ito", format: "i420", fps: 30,
 });
 avatar.onFrame(frame => console.log(frame.frameId, frame.payload.byteLength));
 await avatar.connect();
@@ -39,7 +39,7 @@ avatar.setMode("demo");
 
 - Node.js の相対パスはプロセスの作業ディレクトリ基準です。`file:` URL と HTTP(S) URL も指定できます。
 - ブラウザでは配信するページを基準に素材の URL を解決します。静的配信なら `dist/` を一式そのまま配置し、`./dist/index.js` からインポートします。`worker.js` と `shigusa.wasm` も配信してください。別の場所の WASM は `wasmUrl` で指定できます。ブラウザが PNG を取得するため、公開範囲に注意してください。
-- `assets` には `avatar.json` が入るディレクトリを指定します。末尾のディレクトリ名が ID になります。複数なら `assets: { ade: "./assets/ade", other: "./assets/other" }` と指定し、`character` または `setCharacter()` で選択します。接続時に全素材を読み込むので、大きい場合は `timeoutMs` を調整します。
+- `assets` には `avatar.json` が入るディレクトリを指定します。末尾のディレクトリ名が ID になります。複数なら `assets: { ito: "./assets/ito", other: "./assets/other" }` と指定し、`character` または `setCharacter()` で選択します。接続時に全素材を読み込むので、大きい場合は `timeoutMs` を調整します。
 - WebSocket の `url` は省きます。各クライアントは専用 Worker を 1 つ起動し、`close()` で終了します。WASM は `threads: 1`、`simd: false` 固定です。`processCpuPercent` は `null` です。JPEG は Rust の jpeg-encoder、ネイティブ版は libjpeg-turbo を使うので圧縮結果は異なります。
 
 ## 映像と操作
@@ -119,7 +119,8 @@ function stop() {
 | --- | --- |
 | `setMode("manual")` | `pointer`（既定）、`manual`、`demo`。ボットが顔の向きなどを指定するときは manual。 |
 | `setPointer(0.3, -0.2)` | x、y は各 −1〜1。右・上が正。 |
-| `setView({ zoom: 1.2, panY: -0.4 })` | zoom は 0.2〜4、panX、panY は −2〜2。 |
+| `setView({ preset: "portrait" })` | `full`（全身）、`portrait`（ポートレイト）、`face`（顔）。選び直すと微調整をリセットします。 |
+| `setView({ zoom: 1.2, panY: -0.4 })` | 選択中の画角を基準に調整します。zoom は 0.2〜4、panX、panY は −2〜2。 |
 | `setMotion({ autoBlink: true, breath: false, sway: true })` | 自動動作を部分更新。manual でも有効。 |
 | `setExpression("smile")` | `hello.expressions` から選択。 |
 | `setMouthShape("rest")` | `hello.mouthShapes` から選択。口形と表情では後に指定した口の設定が優先される。 |
@@ -142,15 +143,15 @@ SHIGUSA_URL=ws://127.0.0.1:8090/ws npm run bench
 
 実サーバーテストは、接続先の既存キャラクターを自分のセッション内で順に選択します。生成 API は使いません。
 
-`test:parity` は手動ポーズの I420 を 2 サイズでバイト比較します。`bench` は WASM を計測し、`SHIGUSA_URL` を指定するとネイティブ版も計測します。サーバーには同梱の「あで」を元の ID で登録してください。ブラウザの確認には `uv run --with playwright playwright install chromium` の後、`uv run ../../tools/verification/wasm.py` を実行します。
+`test:parity` は3 つの画角と異なる出力サイズで、手動ポーズの I420 をバイト比較します。`bench` は WASM を計測し、`SHIGUSA_URL` を指定するとネイティブ版も計測します。サーバーには同梱の「いと」を元の ID で登録してください。ブラウザの確認には `uv run --with playwright playwright install chromium` の後、`uv run ../../tools/verification/wasm.py` を実行します。
 
 ### 計測例
 
-Linux x64、Core i9-14900KF、Node.js 24.22.1、同梱の「あで」、デモ、648 × 864、30 fps、描画 1 スレッド、JPEG 品質 85。起動直後の区間を除く約 3 秒の平均です。処理時間は変形・描画・エンコードの合計で、転送やアプリ側の処理は含みません。
+Linux x64、Core i9-14900KF、Node.js 24.22.1、同梱の「いと」、全身、デモ、648 × 864、30 fps、描画 1 スレッド、JPEG 品質 85。起動直後の区間を除く約 3 秒の平均です。処理時間は変形・描画・エンコードの合計で、転送やアプリ側の処理は含みません。
 
 | 実行環境 | I420 | JPEG |
 | --- | ---: | ---: |
-| ネイティブ（WebSocket） | 10.45 ms / 30.0 fps | 12.59 ms / 30.0 fps |
-| Node.js（WASM） | 13.54 ms / 30.0 fps | 15.79 ms / 29.9 fps |
+| ネイティブ（WebSocket） | 8.41 ms / 30.0 fps | 7.91 ms / 30.1 fps |
+| Node.js（WASM） | 10.34 ms / 30.1 fps | 12.40 ms / 30.0 fps |
 
-同じマシンの Chromium 158 では、ウォームアップ後の約 1 秒で WASM の I420 は 14.29 ms、JPEG は 15.06 ms、どちらも 30.0 fps でした。数値は CPU、ブラウザ、素材、同時実行数で変わります。
+同じマシンの Chromium 158 では、ウォームアップ後の約 1 秒で WASM の I420 は 9.14 ms（30.2 fps）、JPEG は 12.55 ms（30.0 fps） でした。数値は CPU、ブラウザ、素材、同時実行数で変わります。

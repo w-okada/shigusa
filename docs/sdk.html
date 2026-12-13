@@ -278,11 +278,11 @@ node main.mjs</code></pre></figure>
     <section id="session">
       <h2><span>03</span>接続と映像設定</h2>
       <h3 id="wasm" data-api="wasm WebAssembly backend assets wasmUrl Worker" data-label="サーバーを使わずに描画する">WASM でローカル描画する</h3>
-      <p>アプリの作業ディレクトリに <code>assets/ade/</code> を作り、<a href="../server/assets/generated-32fbbce5a422e01ff530b4c51b9edde5/avatar.json">「あで」の avatar.json</a> と、同じ場所にある <code>parts/</code> をコピーします。SDK パッケージに素材は含まれません。インストール後、次のコードを <code>local.mjs</code> に保存して <code>node local.mjs</code> で実行します。</p>
+      <p>アプリの作業ディレクトリに <code>assets/ito/</code> を作り、<a href="../server/assets/generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5/avatar.json">「いと」の avatar.json</a> と、同じ場所にある <code>parts/</code> をコピーします。SDK パッケージに素材は含まれません。インストール後、次のコードを <code>local.mjs</code> に保存して <code>node local.mjs</code> で実行します。</p>
       <figure class="sample"><figcaption>local.mjs</figcaption><pre tabindex="0"><code id="local-mjs"><span class="kw">import</span> { ShigusaClient } from "@shigusa/client";
 
 <span class="kw">const</span> avatar = new ShigusaClient({
-  backend: "wasm", assets: "./assets/ade",
+  backend: "wasm", assets: "./assets/ito",
   format: "i420", width: 648, height: 864, fps: 30
 });
 avatar.onStats(s =&gt; console.log(s.fps, s.rasterMs, s.encodeMs));
@@ -305,7 +305,7 @@ try {
         <thead><tr><th scope="col">項目</th><th scope="col">既定値</th><th scope="col">指定方法</th></tr></thead>
         <tbody>
           <tr><th scope="row"><code>backend</code></th><td data-field="既定値"><code>"websocket"</code></td><td data-field="指定方法"><code>"websocket"</code> または <code>"wasm"</code>。作成時に選びます。</td></tr>
-          <tr><th scope="row"><code>assets</code></th><td data-field="既定値">WASM で必須</td><td data-field="指定方法">素材ディレクトリを指定すると末尾の名前が ID になります。複数なら <code>{ ade: "./assets/ade", other: "./assets/other" }</code> のように ID とパスを対応付け、<code>setCharacter()</code> で選べます。</td></tr>
+          <tr><th scope="row"><code>assets</code></th><td data-field="既定値">WASM で必須</td><td data-field="指定方法">素材ディレクトリを指定すると末尾の名前が ID になります。複数なら <code>{ ito: "./assets/ito", other: "./assets/other" }</code> のように ID とパスを対応付け、<code>setCharacter()</code> で選べます。</td></tr>
           <tr><th scope="row"><code>wasmUrl</code></th><td data-field="既定値">SDK 同梱</td><td data-field="指定方法">WASM 専用。同じバージョンの <code>shigusa.wasm</code> を別の場所に配置するときに指定します。</td></tr>
           <tr><th scope="row"><code>url</code></th><td data-field="既定値"><code>ws://127.0.0.1:8090/ws</code></td><td data-field="指定方法">WebSocket 専用。<code>ws://</code> または <code>wss://</code> の URL。フラグメントは付けません。標準サーバーは平文の <code>ws://</code> で待ち受けます。</td></tr>
           <tr><th scope="row"><code>character</code></th><td data-field="既定値">サーバーの初期選択</td><td data-field="指定方法"><code>hello.characters</code> に含まれる文字列の ID。初回は省略して一覧を確認できます。</td></tr>
@@ -396,8 +396,8 @@ export <span class="kw">function</span> attachVideo(avatar: ShigusaClient, publi
       <h2><span>05</span>アバターを操作する</h2>
       <h3 id="capabilities" data-api="Hello onHello" data-label="利用可能なキャラクターと操作">キャラクターと利用可能な機能を調べる</h3>
       <p><code>connect()</code> と <code>setCharacter()</code> は <code>Hello</code> を返します。接続中の一覧の更新は <code>onHello()</code> でも受け取れます。選択や操作には表示名に対応する ID を使います。</p>
-      <figure class="sample"><figcaption>接続後に「あで」を選ぶ</figcaption><pre tabindex="0"><code id="character-example"><span class="kw">const</span> current = avatar.hello;
-<span class="kw">const</span> target = current?.characters.find(c =&gt; c.name === <span class="string">"あで"</span>);
+      <figure class="sample"><figcaption>接続後に「いと」を選ぶ</figcaption><pre tabindex="0"><code id="character-example"><span class="kw">const</span> current = avatar.hello;
+<span class="kw">const</span> target = current?.characters.find(c =&gt; c.name === <span class="string">"いと"</span>);
 <span class="kw">if</span> (target) {
   <span class="kw">const</span> selected = <span class="kw">await</span> avatar.setCharacter(target.id);
   console.log(selected.expressions, selected.mouthShapes);
@@ -410,7 +410,7 @@ export <span class="kw">function</span> attachVideo(avatar: ShigusaClient, publi
           <tr><th scope="row"><code>canvas</code> <code>config</code> <code>view</code> <code>cores</code></th><td data-field="内容">素材の <code>[幅, 高さ]</code>、通知時の映像設定、表示位置と倍率、サーバーの並列度です。出力寸法は各フレームから取得します。</td></tr>
           <tr><th scope="row"><code>expressions</code> <code>mouthShapes</code></th><td data-field="内容">使える表情 ID と口形 ID の文字列配列です。</td></tr>
           <tr><th scope="row"><code>params</code></th><td data-field="内容"><code>{ id, min, max, default }[]</code>。パラメーターの範囲と初期値です。現在の姿勢は含みません。</td></tr>
-          <tr><th scope="row"><code>parts</code> <code>canWalk</code> <code>canWalkInPlace</code></th><td data-field="内容"><code>{ id, visible }[]</code> と歩行の可否。<code>canWalk</code> は前進と脚の操作、<code>canWalkInPlace</code> はその場歩行に対応するかを示します。同梱の「あで」は上半身のその場歩行ができます。</td></tr>
+          <tr><th scope="row"><code>parts</code> <code>canWalk</code> <code>canWalkInPlace</code></th><td data-field="内容"><code>{ id, visible }[]</code> と歩行の可否。<code>canWalk</code> は前進と脚の操作、<code>canWalkInPlace</code> はその場歩行に対応するかを示します。同梱の「いと」は両方に対応しています。</td></tr>
         </tbody>
       </table>
       <p>キャラクターを切り替えるとビュー、パーツ表示、歩行、脚の手動値が初期化されます。映像設定、モード、自動動作の設定、脚以外の手動値は引き継がれます。</p>
@@ -429,16 +429,22 @@ avatar.setParam(<span class="string">"mouthOpen"</span>, 0);</code></pre></figur
         <tbody>
           <tr id="setMode" data-api="setMode Mode" data-label="動作モード"><th scope="row"><code>setMode(value)</code></th><td data-field="引数と動作"><code>Mode</code> は <code>"pointer"</code>（既定の追従）、<code>"manual"</code>（手動）、<code>"demo"</code>（自動演技）。ボットで顔や視線を制御するときは手動にします。</td></tr>
           <tr id="setPointer" data-api="setPointer" data-label="ポインター追従"><th scope="row"><code>setPointer(x, y)</code></th><td data-field="引数と動作">追従先を各 −1〜1 で指定します。中央が (0, 0)、右上が (1, 1) です。</td></tr>
-          <tr id="setView" data-api="setView View" data-label="表示倍率と位置"><th scope="row"><code>setView(view)</code></th><td data-field="引数と動作"><code>Partial&lt;View&gt;</code>。<code>zoom</code> は 0.2〜4、<code>panX</code> と <code>panY</code> は −2〜2。右・上が正です。</td></tr>
+          <tr id="setView" data-api="setView View" data-label="画角・表示倍率・位置"><th scope="row"><code>setView(view)</code></th><td data-field="引数と動作"><code>Partial&lt;View&gt;</code>。<a href="#framing"><code>preset</code> で画角を選択</a>できます。<code>zoom</code> は 0.2〜4、<code>panX</code> と <code>panY</code> は −2〜2。右・上が正です。</td></tr>
           <tr id="setMotion" data-api="setMotion Motion" data-label="自動まばたき・呼吸・揺れ"><th scope="row"><code>setMotion(motion)</code></th><td data-field="引数と動作"><code>Partial&lt;Motion&gt;</code>。<code>autoBlink</code>、<code>breath</code>、<code>sway</code> は真偽値で初期値はすべて真。手動モードでも有効です。</td></tr>
           <tr id="setExpression" data-api="setExpression" data-label="表情"><th scope="row"><code>setExpression(id)</code></th><td data-field="引数と動作"><code>hello.expressions</code> の ID。<code>"neutral"</code>、<code>"smile"</code>、<code>"wink"</code> など。</td></tr>
           <tr id="setMouthShape" data-api="setMouthShape" data-label="口形・母音"><th scope="row"><code>setMouthShape(id)</code></th><td data-field="引数と動作"><code>hello.mouthShapes</code> の ID。<code>"rest"</code> と母音 <code>"a"</code>、<code>"i"</code>、<code>"u"</code>、<code>"e"</code>、<code>"o"</code>。</td></tr>
           <tr id="setParam" data-api="setParam" data-label="姿勢・視線・口の開き"><th scope="row"><code>setParam(id, value)</code></th><td data-field="引数と動作"><code>hello.params</code> の ID と範囲内の数値。例として <code>headYaw</code> は −1〜1、<code>mouthOpen</code> は 0〜1。呼吸を手動で動かす場合は <code>setMotion({ breath: false })</code> を先に呼びます。</td></tr>
-          <tr id="setPart" data-api="setPart" data-label="パーツ表示"><th scope="row"><code>setPart(id, visible)</code></th><td data-field="引数と動作"><code>hello.parts</code> の ID と表示の真偽値。例えば <code>avatar.setPart("hair_back", false)</code> で「あで」の後ろ髪を非表示にします。</td></tr>
+          <tr id="setPart" data-api="setPart" data-label="パーツ表示"><th scope="row"><code>setPart(id, visible)</code></th><td data-field="引数と動作"><code>hello.parts</code> の ID と表示の真偽値。例えば <code>avatar.setPart("hair_back", false)</code> で「いと」の後ろ髪を非表示にします。</td></tr>
           <tr id="walk" data-api="walk Walk" data-label="歩行・前進"><th scope="row"><code>walk(options)</code></th><td data-field="引数と動作"><code>Walk</code> で <code>action</code>、<code>speed</code>（0.5〜1.8）、<code>softness</code>（0〜1）のうち 1 つ以上を指定します。歩行対応時だけ使えます。</td></tr>
           <tr id="reset" data-api="reset" data-label="手動値の初期化"><th scope="row"><code>reset()</code></th><td data-field="引数と動作">手動値と歩行を初期化し、プリセットへの遷移を解除します。映像設定、ビュー、モード、自動動作の設定、パーツ表示は維持されます。</td></tr>
         </tbody>
       </table>
+      <h3 id="framing" data-api="ViewPreset preset 画角" data-label="画角を選ぶ">画角を選ぶ</h3>
+      <p><code>full</code>（全身）、<code>portrait</code>（胸元までのポートレイト）、<code>face</code>（顔のアップ）を同じ素材で切り替えられます。映像の幅と高さは変わりません。WebSocket と WASM の両方で使えます。</p>
+      <figure class="sample"><figcaption>ポートレイトに切り替えてから位置と倍率を調整する</figcaption><pre tabindex="0"><code id="view-example">avatar.setView({ preset: <span class="string">"portrait"</span> });
+avatar.setView({ zoom: 1.1, panY: 0.05 });</code></pre></figure>
+      <p><code>preset</code> を指定するたびに倍率は 1、位置は中央に戻ります。同時に指定した調整値はその後で適用されます。<code>preset</code> を省くと、現在の画角を基準に指定した項目だけを変更します。</p>
+
       <h3>歩行を制御する</h3>
       <p>上半身の素材では腕振りと体の上下動を再生します。旧サーバーでは <code>canWalkInPlace</code> が省略されるため、<code>canWalk</code> も確認します。</p>
       <figure class="sample"><figcaption>その場歩行を始める</figcaption><pre tabindex="0"><code id="in-place-example"><span class="kw">if</span> (avatar.hello?.canWalkInPlace || avatar.hello?.canWalk) {
@@ -516,9 +522,9 @@ avatar.setParam(<span class="string">"mouthOpen"</span>, 0);</code></pre></figur
         </tbody>
       </table>
       <h3 id="bench" data-api="bench fps wasm" data-label="描画速度の比較">描画速度を比較する</h3>
-      <p>SDK のソースディレクトリで実行します。WASM だけを計測する場合は <code>npm run bench</code> を使います。次の例では同梱の「あで」を使って両方式を比較します。</p>
+      <p>SDK のソースディレクトリで実行します。WASM だけを計測する場合は <code>npm run bench</code> を使います。次の例では同梱の「いと」を使って両方式を比較します。</p>
       <figure class="sample"><figcaption>ネイティブ版と Node.js の WASM 版</figcaption><pre tabindex="0"><code id="bench-cmd">SHIGUSA_URL=ws://127.0.0.1:8090/ws npm run bench</code></pre></figure>
-      <p>648 × 864、30 fps、デモ、1 スレッドで、初回集計を除く約 3 秒を平均します。Linux x64、Core i9-14900KF、Node.js 24.22.1 での I420 はネイティブ版 10.45 ms、WASM 版 13.54 ms でした。値は変形・描画・エンコードの合計で、転送時間は含みません。<a href="../sdk/typescript/README.md#計測例">JPEG とブラウザの計測例</a>も参照してください。</p>
+      <p>648 × 864、30 fps、全身、デモ、1 スレッドで、初回集計を除く約 3 秒を平均します。Linux x64、Core i9-14900KF、Node.js 24.22.1 での I420 はネイティブ版 8.41 ms、WASM 版 10.34 ms でした。値は変形・描画・エンコードの合計で、転送時間は含みません。<a href="../sdk/typescript/README.md#計測例">JPEG とブラウザの計測例</a>も参照してください。</p>
       <h3>動作確認</h3>
       <p>SDK のソースを手元で検証する場合はリポジトリのルートから実行します。最後のコマンドは起動中のサーバーに接続し、映像の切り替えやキャラクター選択を確認します。</p>
       <figure class="sample"><figcaption>SDK のテスト</figcaption><pre tabindex="0"><code id="test">rustup target add wasm32-unknown-unknown

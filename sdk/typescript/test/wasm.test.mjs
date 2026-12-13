@@ -6,10 +6,10 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { ShigusaClient } from "@shigusa/client";
 
-const assets = fileURLToPath(new URL("../../../server/assets/generated-32fbbce5a422e01ff530b4c51b9edde5/", import.meta.url));
+const assets = fileURLToPath(new URL("../../../server/assets/generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5/", import.meta.url));
 
 test("WASM worker loads avatars, controls the renderer and switches AVF1 formats", { timeout: 15000 }, async t => {
-  const client = new ShigusaClient({ backend: "wasm", assets: { ade: assets, second: assets },
+  const client = new ShigusaClient({ backend: "wasm", assets: { ito: assets, second: assets },
     width: 240, height: 320, format: "i420", character: "second" });
   t.after(() => client.close());
   const errors = [];
@@ -20,9 +20,9 @@ test("WASM worker loads avatars, controls the renderer and switches AVF1 formats
   const hello = await client.connect();
   assert.equal(hello.character, "second");
   assert.equal(hello.config.simd, false);
-  assert.equal(hello.canWalk, false);
+  assert.equal(hello.canWalk, true);
   assert.equal(hello.canWalkInPlace, true);
-  assert.throws(() => client.walk({ action: "forward" }), /cannot walk forward/);
+  assert.ok(hello.params.some(p => p.id === "legL"));
   const walking = new Promise(resolve => {
     const off = client.onWalk(event => {
       if (event.action === "walk") { off(); resolve(event); }
@@ -37,6 +37,8 @@ test("WASM worker loads avatars, controls the renderer and switches AVF1 formats
   const copy = first.copyPayload();
   client.setMode("manual");
   client.setMotion({ autoBlink: false, breath: false, sway: false });
+  assert.throws(() => client.setView({ preset: "invalid" }), /preset/);
+  client.setView({ preset: "portrait" });
   client.setView({ zoom: 1.3 });
   client.setPart(hello.parts[0].id, false);
   client.setExpression("smile");
@@ -52,13 +54,13 @@ test("WASM worker loads avatars, controls the renderer and switches AVF1 formats
   assert.ok(stats.fps > 0 && stats.bytesPerFrame > 32);
   assert.equal(stats.processCpuPercent, null);
   assert.equal(stats.jpegQuality, 70);
-  assert.equal((await client.setCharacter("ade")).character, "ade");
+  assert.equal((await client.setCharacter("ito")).character, "ito");
   await assert.rejects(client.configure({ threads: 2 }), /WASM/);
   await client.configure({ format: "i420" });
   assert.equal(frame.payload.length, 320 * 400 * 3 / 2);
   client.close();
   assert.equal(client.connected, false);
-  assert.equal((await client.connect()).character, "ade");
+  assert.equal((await client.connect()).character, "ito");
   assert.deepEqual(errors, []);
 });
 

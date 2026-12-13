@@ -209,3 +209,44 @@ fn neck_stays_in_the_shirt_when_turning() {
         }
     }
 }
+
+#[test]
+fn framing_presets_keep_the_face_in_view_at_different_aspect_ratios() {
+    let a = common::full();
+    let poses = deform(&a, &DEFAULT);
+    let visible: Vec<_> = a.parts.iter().map(|p| p.role == Role::Head).collect();
+    for (width, height) in [(324, 432), (300, 300), (432, 243), (243, 432)] {
+        let mut previous = 0;
+        for preset in [ViewPreset::Full, ViewPreset::Portrait, ViewPreset::Face] {
+            let pixels = render(
+                &a,
+                &poses,
+                &visible,
+                Settings {
+                    width,
+                    height,
+                    bg: 0,
+                    view: View {
+                        preset: Some(preset),
+                        ..View::default()
+                    },
+                    ..Settings::default()
+                },
+            );
+            let area = pixels.iter().filter(|&&v| v != 0).count();
+            assert!(area > previous, "{preset:?} at {width}x{height}");
+            assert!(
+                pixels[..width]
+                    .iter()
+                    .chain(&pixels[pixels.len() - width..])
+                    .all(|&v| v == 0)
+            );
+            assert!(
+                pixels
+                    .chunks_exact(width)
+                    .all(|row| row[0] == 0 && row[width - 1] == 0)
+            );
+            previous = area;
+        }
+    }
+}

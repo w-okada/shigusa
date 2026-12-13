@@ -120,10 +120,18 @@ impl Session {
                 *s = next;
             }
             "view" => {
+                let base = match obj.get("preset") {
+                    Some(v) => View {
+                        preset: Some(ViewPreset::deserialize(v).ok()?),
+                        ..View::default()
+                    },
+                    None => s.view,
+                };
                 s.view = View {
-                    zoom: num("zoom", s.view.zoom)?.clamp(0.2, 4.),
-                    pan_x: num("panX", s.view.pan_x)?.clamp(-2., 2.),
-                    pan_y: num("panY", s.view.pan_y)?.clamp(-2., 2.),
+                    preset: base.preset,
+                    zoom: num("zoom", base.zoom)?.clamp(0.2, 4.),
+                    pan_x: num("panX", base.pan_x)?.clamp(-2., 2.),
+                    pan_y: num("panY", base.pan_y)?.clamp(-2., 2.),
                 }
             }
             "pointer" => {

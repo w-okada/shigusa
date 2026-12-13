@@ -67,7 +67,8 @@ def run(url):
     ):
         rx, other = Receiver(a), Receiver(b)
         first = rx.receive("hello")
-        assert len(first["params"]) == 19 and first == other.receive("hello")
+        assert len(first["params"]) == (23 if first["canWalk"] else 19)
+        assert first == other.receive("hello")
         assert first["config"]["format"] == "jpeg"
         assert first["config"]["jpegQuality"] == 85
         rx.receive((648, 864, 1))

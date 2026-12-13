@@ -269,6 +269,7 @@ export class ShigusaClient {
 
   setMode(value: Mode) { this.#control({ type: "mode", value }); }
   setPointer(x: number, y: number) { this.#control({ type: "pointer", x, y }); }
+  /** A preset resets the crop. Subsequent zoom and pan are relative to it. */
   setView(view: Partial<View>) { this.#control({ ...view, type: "view" }); }
   setMotion(motion: Partial<Motion>) { this.#control({ ...motion, type: "motion" }); }
   setExpression(id: string) { this.#control({ type: "expression", id }); }

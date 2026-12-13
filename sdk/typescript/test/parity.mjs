@@ -5,7 +5,7 @@ import { ShigusaClient } from "@shigusa/client";
 
 // Run against a local server serving the bundled avatar.
 test("native and WASM manual I420 output", { timeout: 15000 }, async t => {
-  const character = "generated-32fbbce5a422e01ff530b4c51b9edde5";
+  const character = "generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5";
   const config = { width: 240, height: 320, format: "i420", character };
   const native = new ShigusaClient({ ...config, url: process.env.SHIGUSA_URL });
   const wasm = new ShigusaClient({ ...config, backend: "wasm",
@@ -18,7 +18,10 @@ test("native and WASM manual I420 output", { timeout: 15000 }, async t => {
     client.setMode("manual");
     client.setMotion({ autoBlink: false, breath: false, sway: false });
     const output = [];
-    for (const [width, height, mouth] of [[324, 432, 0], [648, 864, 0.5]]) {
+    for (const [width, height, mouth, preset] of [
+      [324, 432, 0, "full"], [648, 864, 0.5, "portrait"], [512, 512, 0, "face"],
+    ]) {
+      client.setView({ preset });
       client.setParam("mouthOpen", mouth);
       // Waiting for the new dimensions excludes any queued auto-motion frames.
       await client.configure({ width, height });
