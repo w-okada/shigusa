@@ -3,8 +3,11 @@ use crate::avatar::{Avatar, Part, Role::*};
 
 pub(crate) fn fit(a: &mut Avatar, painted_lips: bool) {
     let f = a.landmarks.face_width;
-    if let Some(collar) = a.parts.iter().find(|p| p.role == Torso).map(|p| p.rect.y) {
-        for part in &mut a.parts {
+    if let Some(index) = a.parts.iter().position(|p| p.role == Torso) {
+        let (before, rest) = a.parts.split_at_mut(index);
+        let (torso, after) = rest.split_first_mut().unwrap();
+        let collar = torso.rect.y;
+        for part in before.iter_mut().chain(after) {
             let r = part.rect;
             // Broad neck layers include the clavicles. Their lower part must stay
             // in the shirt opening even when the jaw turns away from the collar.
@@ -15,6 +18,21 @@ pub(crate) fn fit(a: &mut Avatar, painted_lips: bool) {
                 && collar < r.y + r.h
             {
                 part.seam_y = Some(collar);
+                if collar < a.landmarks.chin[1] {
+                    // A raised collar can start above the chin. Follow the shirt
+                    // opening under the jaw, but leave the shoulders anchored.
+                    for &[x, _] in &part.grid[..=part.mesh.cols] {
+                        let u = (x - torso.rect.x) / torso.rect.w;
+                        let top = if (x - a.landmarks.chin[0]).abs() < 0.5 * f
+                            && (0. ..=1.).contains(&u)
+                        {
+                            span(torso, u).map_or(collar, |[y, _]| y.min(a.landmarks.body_pivot[1]))
+                        } else {
+                            collar
+                        };
+                        part.collar_y.push(top.clamp(collar, r.y + r.h));
+                    }
+                }
             }
         }
     }

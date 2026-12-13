@@ -71,6 +71,15 @@ pub fn deform(a: &Avatar, p: &Params) -> Vec<Pose> {
         ]
     };
     let (sy, cyaw) = angle(p[HEAD_YAW] * t.yaw_degrees);
+    // On the near side a short sideburn exposes the cheek all the way to
+    // the ear. Keep that edge attached as the front of the face turns.
+    let near = if sy > 0. { Side::Left } else { Side::Right };
+    let exposed_ear = a.parts.iter().any(|p| p.role == Neck)
+        && a.parts.iter().any(|p| p.role == Ear && p.side == near)
+        && !a
+            .parts
+            .iter()
+            .any(|p| p.role == HairSide && p.side == near && p.rect.y + p.rect.h >= l.chin[1]);
     let (sp, cp) = angle(p[HEAD_PITCH] * t.pitch_degrees);
     let dome = |[x, y]: Point| {
         let u = ((x - cx) / (DOME[0] * f)).powi(2) + ((y - cy) / (DOME[1] * f)).powi(2);
@@ -246,11 +255,13 @@ pub fn deform(a: &Avatar, p: &Params) -> Vec<Pose> {
                                 // Fitted shirts expose the neck through a fixed opening.
                                 // Hide the painted jaw under the head by extending the neck
                                 // upward, keeping its sides inside the collar.
-                                (
-                                    (seam - 0.5 * r.h / part.mesh.rows as f64).max(r.y),
-                                    seam,
-                                    [q[0], q[1] - collar_lift],
-                                )
+                                let row = r.h / part.mesh.rows as f64;
+                                let (start, seam) =
+                                    match part.collar_y.get(i % (part.mesh.cols + 1)) {
+                                        Some(&end) => ((end - 0.5 * row).min(l.chin[1]), end),
+                                        None => (seam - 0.5 * row, seam),
+                                    };
+                                (start.max(r.y), seam, [q[0], q[1] - collar_lift])
                             } else {
                                 (
                                     r.y + NECK[0] * r.h,
@@ -275,10 +286,12 @@ pub fn deform(a: &Avatar, p: &Params) -> Vec<Pose> {
                                     d * (dome * height + DEPTH * f)
                                 }
                             };
-                            let head = rigid([
-                                cx + (q[0] - cx) * cyaw + z(t.yaw_height) * sy,
-                                cy + (q[1] - cy) * cp - z(DOME[2]) * sp,
-                            ]);
+                            let mut turned_x = cx + (q[0] - cx) * cyaw + z(t.yaw_height) * sy;
+                            if role == Head && exposed_ear {
+                                let cheek = smooth(0.16 * f, 0.45 * f, (cx - x) * sy.signum());
+                                turned_x += (q[0] - turned_x) * cheek;
+                            }
+                            let head = rigid([turned_x, cy + (q[1] - cy) * cp - z(DOME[2]) * sp]);
                             if matches!(role, HairBack | HairSide) {
                                 blend(
                                     body(q),

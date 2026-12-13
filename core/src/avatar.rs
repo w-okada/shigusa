@@ -195,6 +195,8 @@ pub struct Part {
     #[serde(skip)]
     pub(crate) closed_y: Vec<f64>,
     #[serde(skip)]
+    pub(crate) collar_y: Vec<f64>,
+    #[serde(skip)]
     pub(crate) joined: Option<crate::fit::JoinedLegs>,
 }
 fn unset() -> f64 {

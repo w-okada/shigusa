@@ -427,6 +427,73 @@ fn faces_show_one_variant_throughout_blinks_and_speech() {
 }
 
 #[test]
+fn exposed_cheeks_stay_next_to_the_near_ear() {
+    let mut a = avatar();
+    a.parts.retain(|p| p.role != Role::HairSide);
+    let head = a.parts.iter().position(|p| p.role == Role::Head).unwrap();
+    let mesh = a.parts[head].mesh;
+    let row = (mesh.cols + 1) * (mesh.rows / 2);
+    for (side, col, sign) in [(Side::Left, 0, 1.), (Side::Right, mesh.cols, -1.)] {
+        let ear = a
+            .parts
+            .iter()
+            .position(|p| p.role == Role::Ear && p.side == side)
+            .unwrap();
+        for yaw in [0.25, 0.5, 0.75, 1.] {
+            let mut p = DEFAULT;
+            p[HEAD_YAW] = yaw * sign;
+            let poses = deform(&a, &p);
+            let dx = |i: usize, j: usize| poses[i].vertices[j][0] - a.parts[i].grid[j][0];
+            let edge = dx(head, row + col);
+            let ear_shift = dx(ear, a.parts[ear].grid.len() / 2);
+            assert!((edge - ear_shift).abs() < 0.04 * a.landmarks.face_width);
+            assert!(sign * (dx(head, row + mesh.cols / 2) - edge) > 0.);
+        }
+    }
+}
+
+#[test]
+fn high_collar_anchors_sides_but_leaves_room_for_the_jaw() {
+    use serde_json::{Value, json};
+    let (_, dir) = common::fixture();
+    let file = dir.join("avatar.json");
+    let mut data: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    for part in data["parts"].as_array_mut().unwrap() {
+        if part["role"] == "neck" {
+            part["rect"] = json!({"x":360,"y":360,"w":240,"h":160});
+        }
+        if part["role"] == "torso" {
+            // The sides reach y=400, the opening at the center reaches y=480.
+            part["rect"] = json!({"x":360,"y":400,"w":240,"h":240});
+            let mut shirt = vec![0xffffffff; 240 * 240];
+            for row in shirt.chunks_mut(240).take(80) {
+                row[60..180].fill(0);
+            }
+            save(&dir.join("parts/torso.png"), 240, 240, &shirt).unwrap();
+        }
+    }
+    std::fs::write(&file, data.to_string()).unwrap();
+    let a = load(&dir).unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    let neck = a.parts.iter().position(|p| p.role == Role::Neck).unwrap();
+    let rest = deform(&a, &DEFAULT);
+    for yaw in [-1., -0.5, 0.5, 1.] {
+        let mut p = DEFAULT;
+        p[HEAD_YAW] = yaw;
+        let turned = deform(&a, &p);
+        for (i, &[x, y]) in a.parts[neck].grid.iter().enumerate() {
+            let q = turned[neck].vertices[i];
+            if y >= 480. || (y >= 400. && (x - 480.).abs() > 60.) {
+                close(q, rest[neck].vertices[i], 1e-8);
+            }
+            if x == 480. && y == 440. {
+                assert!(q[1] < y - 5.);
+            }
+        }
+    }
+}
+
+#[test]
 fn painted_neck_stays_in_the_collar_while_the_head_turns() {
     let [a, _] = face_cases();
     let index = |role| a.parts.iter().position(|p| p.role == role).unwrap();
