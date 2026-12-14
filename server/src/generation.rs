@@ -1,5 +1,7 @@
 //! Long-running, paid generation runs outside the renderer. Only validated
 //! avatars are published, and existing cast indices stay stable for viewers.
+mod transfer;
+
 use crate::{avatar::load, server::Cast};
 use anyhow::{Context, Result, ensure};
 use axum::{
@@ -29,6 +31,8 @@ struct Studio {
     root: PathBuf,
     jobs: PathBuf,
     code: String,
+    generation_enabled: bool,
+    importing: tokio::sync::Semaphore,
     active: Mutex<Option<String>>,
 }
 
@@ -59,27 +63,28 @@ fn access_code(dir: &Path) -> Result<String> {
 
 pub(crate) fn routes(cast: Cast, assets: PathBuf, root: PathBuf) -> Router {
     let jobs = root.join("work/generation");
-    let code = if root
-        .join("tools/shigusa-gen/shigusa_gen/worker.py")
-        .is_file()
-    {
-        access_code(&jobs).unwrap_or_else(|e| {
-            eprintln!("generation disabled: {e}");
-            String::new()
-        })
-    } else {
+    // Character transfers work in standalone builds without the Python worker.
+    let code = access_code(&jobs).unwrap_or_else(|e| {
+        eprintln!("remote character management disabled: {e}");
         String::new()
-    };
+    });
+    let generation_enabled = !code.is_empty()
+        && root
+            .join("tools/shigusa-gen/shigusa_gen/worker.py")
+            .is_file();
     Router::new()
         .route("/api/generation", get(config).post(start))
         .route("/api/generation/:id", get(status).post(resume))
         .layer(DefaultBodyLimit::max(MAX_IMAGE))
+        .merge(transfer::routes())
         .with_state(Arc::new(Studio {
             cast,
             assets,
             root,
             jobs,
             code,
+            generation_enabled,
+            importing: tokio::sync::Semaphore::new(1),
             active: Mutex::new(None),
         }))
 }
@@ -102,14 +107,14 @@ async fn config(
     headers: HeaderMap,
 ) -> Json<Value> {
     Json(json!({
-        "enabled": !app.code.is_empty(),
+        "enabled": app.generation_enabled,
         "needCode": !local(peer, &headers),
         "busy": app.active.lock().unwrap().is_some()
     }))
 }
 
 fn authorize(app: &Studio, peer: SocketAddr, headers: &HeaderMap) -> Result<(), Error> {
-    if app.code.is_empty() {
+    if !app.generation_enabled {
         return Err((
             StatusCode::SERVICE_UNAVAILABLE,
             "生成ツールの設定を確認してください。",
@@ -124,10 +129,15 @@ fn authorize(app: &Studio, peer: SocketAddr, headers: &HeaderMap) -> Result<(), 
             "生成費用と外部送信を確認してください。",
         ));
     }
+    authorize_access(app, peer, headers)
+}
+
+fn authorize_access(app: &Studio, peer: SocketAddr, headers: &HeaderMap) -> Result<(), Error> {
     if !local(peer, headers)
-        && headers
-            .get("x-avatar-code")
-            .is_none_or(|v| v != app.code.as_str())
+        && (app.code.is_empty()
+            || headers
+                .get("x-avatar-code")
+                .is_none_or(|v| v != app.code.as_str()))
     {
         return Err((StatusCode::FORBIDDEN, "生成用コードを確認してください。"));
     }
@@ -317,13 +327,15 @@ mod tests {
     use super::*;
     use std::sync::RwLock;
 
-    fn studio() -> Studio {
+    pub(super) fn studio() -> Studio {
         Studio {
             cast: Arc::new(RwLock::new(Vec::new())),
             assets: PathBuf::new(),
             root: PathBuf::new(),
             jobs: PathBuf::new(),
             code: "test-code".into(),
+            generation_enabled: true,
+            importing: tokio::sync::Semaphore::new(1),
             active: Mutex::new(None),
         }
     }

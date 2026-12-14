@@ -278,6 +278,15 @@ pub async fn serve(
     let app = Router::new()
         .route("/ws", get(upgrade))
         .route(
+            "/transfer.js",
+            get(|| async {
+                (
+                    [("content-type", "text/javascript")],
+                    include_str!("../static/transfer.js"),
+                )
+            }),
+        )
+        .route(
             "/generation.css",
             get(|| async {
                 (

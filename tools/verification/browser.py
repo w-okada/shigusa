@@ -106,7 +106,7 @@ def run(page, url, out):
         capture(f"sway{i}", [90, 220, 900][i])
     press("manual")
     page.uncheck("#autoBlink")
-    assert page.locator('#framing [aria-pressed="true"]').get_attribute("data-key") == "full"
+    assert page.locator('#framing [aria-pressed="true"]').get_attribute("data-key") == "portrait"
     for preset in ["portrait", "face", "full"]:
         press(preset)
         assert page.locator(f'#framing [data-key="{preset}"]').get_attribute("aria-pressed") == "true"

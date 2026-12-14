@@ -50,6 +50,10 @@
       color: var(--dim);
       font-size: 13px;
     }
+    #version {
+      color: var(--dim);
+      font-size: 12px;
+    }
     #status:before {
       content: "";
       display: inline-block;
@@ -349,6 +353,7 @@
       />
     </svg>
     <h1>Shigusa</h1>
+    <span id="version"></span>
     <span id="status">接続中</span>
   </header>
   <main>
@@ -370,6 +375,18 @@
           <select id="character" aria-label="キャラクター"></select>
           <button id="createCharacter" aria-haspopup="dialog">＋ 作成</button>
         </div>
+        <div id="characterFiles">
+          <button id="downloadCharacter" title="選択中のキャラクターをZIPで保存">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+            ダウンロード
+          </button>
+          <button id="uploadCharacter" title="保存済みのキャラクターZIPを追加">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>
+            アップロード
+          </button>
+          <input type="file" id="characterZip" accept=".zip,application/zip" hidden />
+        </div>
+        <div id="transferStatus" role="status" hidden></div>
         <div class="actions" id="modes"></div>
         <h2 id="framingTitle">画角</h2>
         <div class="actions" id="framing" role="group" aria-labelledby="framingTitle"></div>
@@ -447,6 +464,18 @@
       </details>
     </aside>
   </main>
+  <dialog id="transferAuth" aria-labelledby="transferTitle">
+    <form method="dialog">
+      <h2 id="transferTitle">キャラクターの受け渡し</h2>
+      <label for="transferCode">生成用コード</label>
+      <input id="transferCode" type="password" required autocomplete="off" />
+      <p>LAN 経由の操作にはサーバーの <code>work/generation/access-code.txt</code> のコードを入力してください。</p>
+      <div class="row">
+        <button id="transferCancel" type="button">キャンセル</button>
+        <button value="ok">続ける</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="creator" aria-labelledby="creatorTitle">
     <div class="row">
       <h2 id="creatorTitle">キャラクターを作成</h2>
@@ -921,7 +950,7 @@
           },
         );
       if (!view.preset) {
-        view.preset = "full";
+        view.preset = "portrait";
         send("view", view);
       }
       buttons("framing", ["full", "portrait", "face"],
@@ -1046,6 +1075,7 @@
         }
         if (m.type === "walk" && m.character === chosen) showGait(m.action);
         if (m.type !== "hello") return;
+        $("version").textContent = m.version ? "v" + m.version : "";
         flushFrames();
         if (!ready) {
           ready = true;
@@ -1087,4 +1117,5 @@
     connect();
   </script>
   <script src="/generation.js"></script>
+  <script src="/transfer.js"></script>
 </html>

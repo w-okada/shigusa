@@ -19,6 +19,7 @@ test("WASM worker loads avatars, controls the renderer and switches AVF1 formats
   client.onFrame(f => { frame = f; });
   const hello = await client.connect();
   assert.equal(hello.character, "second");
+  assert.equal(hello.view.preset, "portrait");
   assert.equal(hello.config.simd, false);
   assert.equal(hello.canWalk, true);
   assert.equal(hello.canWalkInPlace, true);

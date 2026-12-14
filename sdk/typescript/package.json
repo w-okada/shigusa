@@ -1,6 +1,6 @@
 {
   "name": "@shigusa/client",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Shigusa WebSocket and WebAssembly client for JPEG and raw I420 video",
   "type": "module",

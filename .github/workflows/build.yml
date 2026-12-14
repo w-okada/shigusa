@@ -37,7 +37,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: shigusa-${{ matrix.platform }}
-          path: shigusa-${{ matrix.platform }}.*
+          path: shigusa-v*-${{ matrix.platform }}.*
           if-no-files-found: error
 
   sdk:
@@ -48,6 +48,8 @@ jobs:
         with:
           node-version: 22
       - run: rustup target add wasm32-unknown-unknown
+      - run: python3 tools/release.py
+      - run: python3 -m unittest discover -s tools -p test_release.py
       - run: npm ci && npm test && npm pack
         working-directory: sdk/typescript
       - name: Check WebSocket compatibility and I420 parity

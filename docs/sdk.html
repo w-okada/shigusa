@@ -149,7 +149,7 @@ footer a:last-child { margin-left:auto }
       Shigusa
     </a>
     <span>開発者向けドキュメント</span>
-    <div class="version">v0.2.0</div>
+    <div class="version">v0.3.0</div>
   </div>
 </header>
 <div class="layout">
@@ -199,8 +199,8 @@ cd sdk/typescript
 npm ci
 npm pack</code></pre></figure>
       <h3>3. 利用するアプリに追加する</h3>
-      <p><code>shigusa-client-0.2.0.tgz</code> をアプリの <code>package.json</code> と同じディレクトリにコピーします。新しいディレクトリで試す場合は、まずそこで <code>npm init -y</code> を実行してください。</p>
-      <figure class="sample"><figcaption>ターミナル 2 · アプリのルート</figcaption><pre tabindex="0"><code id="install">npm install ./shigusa-client-0.2.0.tgz
+      <p><code>shigusa-client-0.3.0.tgz</code> をアプリの <code>package.json</code> と同じディレクトリにコピーします。新しいディレクトリで試す場合は、まずそこで <code>npm init -y</code> を実行してください。</p>
+      <figure class="sample"><figcaption>ターミナル 2 · アプリのルート</figcaption><pre tabindex="0"><code id="install">npm install ./shigusa-client-0.3.0.tgz
 npm install --save-dev typescript@5.9.3</code></pre></figure>
       <p class="note">2 行目はサンプルのコンパイル用です。既存の TypeScript プロジェクトでは導入済みのコンパイラーを使えます。SDK はローカル配布のため、パッケージ名だけを指定して公開レジストリから取得する手順はありません。</p>
       <p><b>SDK とアプリを並行して開発する場合</b> は、SDK ディレクトリで <code>npm ci</code> と <code>npm run build</code> を実行し、アプリ側で <code>npm install /path/to/shigusa/sdk/typescript</code> としても使えます。パスを手元の環境に合わせ、SDK の変更後は再ビルドします。</p>
@@ -409,6 +409,7 @@ export <span class="kw">function</span> attachVideo(avatar: ShigusaClient, publi
           <tr><th scope="row"><code>type</code> <code>character</code> <code>characters</code></th><td data-field="内容"><code>type</code> は <code>"hello"</code>。選択中の ID と選択肢の一覧 <code>{ id, name }[]</code> が入ります。</td></tr>
           <tr><th scope="row"><code>canvas</code> <code>config</code> <code>view</code> <code>cores</code></th><td data-field="内容">素材の <code>[幅, 高さ]</code>、通知時の映像設定、表示位置と倍率、サーバーの並列度です。出力寸法は各フレームから取得します。</td></tr>
           <tr><th scope="row"><code>expressions</code> <code>mouthShapes</code></th><td data-field="内容">使える表情 ID と口形 ID の文字列配列です。</td></tr>
+          <tr><th scope="row"><code>version</code></th><td data-field="内容">接続中のサーバーまたは WASM の製品バージョンです。旧版では省略されます。</td></tr>
           <tr><th scope="row"><code>params</code></th><td data-field="内容"><code>{ id, min, max, default }[]</code>。パラメーターの範囲と初期値です。現在の姿勢は含みません。</td></tr>
           <tr><th scope="row"><code>earPoses</code></th><td data-field="内容">猫耳に対応したキャラクターでのみ取得できます。表情ごとの耳の位置を画面左、画面右の順で返します。たとえば <code>hello.earPoses?.wink</code> は <code>[-0.25, 0.6]</code> です。</td></tr>
           <tr><th scope="row"><code>parts</code> <code>canWalk</code> <code>canWalkInPlace</code></th><td data-field="内容"><code>{ id, visible }[]</code> と歩行の可否。<code>canWalk</code> は前進と脚の操作、<code>canWalkInPlace</code> はその場歩行に対応するかを示します。同梱の「いと」は両方に対応しています。</td></tr>
@@ -442,7 +443,7 @@ avatar.setParam(<span class="string">"mouthOpen"</span>, 0);</code></pre></figur
         </tbody>
       </table>
       <h3 id="framing" data-api="ViewPreset preset 画角" data-label="画角を選ぶ">画角を選ぶ</h3>
-      <p><code>full</code>（全身）、<code>portrait</code>（胸元までのポートレイト）、<code>face</code>（顔のアップ）を同じ素材で切り替えられます。映像の幅と高さは変わりません。WebSocket と WASM の両方で使えます。</p>
+      <p>初回接続時とキャラクター切り替え時の画角は <code>portrait</code> です。<code>full</code>（全身）、<code>portrait</code>（胸元までのポートレイト）、<code>face</code>（顔のアップ）を同じ素材で切り替えられます。映像の幅と高さは変わりません。WebSocket と WASM の両方で使えます。</p>
       <figure class="sample"><figcaption>ポートレイトに切り替えてから位置と倍率を調整する</figcaption><pre tabindex="0"><code id="view-example">avatar.setView({ preset: <span class="string">"portrait"</span> });
 avatar.setView({ zoom: 1.1, panY: 0.05 });</code></pre></figure>
       <p><code>preset</code> を指定するたびに倍率は 1、位置は中央に戻ります。同時に指定した調整値はその後で適用されます。<code>preset</code> を省くと、現在の画角を基準に指定した項目だけを変更します。</p>

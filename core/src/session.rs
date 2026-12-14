@@ -28,7 +28,7 @@ impl Session {
         Self {
             index: 0,
             settings: Settings {
-                view: View::for_avatar(a),
+                view: View::portrait(),
                 ..Settings::default()
             },
             animator,
@@ -81,7 +81,8 @@ impl Session {
             "format": self.format, "jpegQuality": self.jpeg_quality
         });
         let mut hello = json!({
-            "type": "hello", "character": a.id, "characters": characters,
+            "type": "hello", "version": env!("CARGO_PKG_VERSION"),
+            "character": a.id, "characters": characters,
             "canvas": [a.canvas.width,a.canvas.height], "params": describe(a.can_walk(), a.cat_ears),
             "canWalk": a.can_walk(), "canWalkInPlace": a.can_walk_in_place(),
             "expressions": EXPRESSIONS.map(|e|e.0), "mouthShapes": MOUTHS.map(|e|e.0),
@@ -193,7 +194,7 @@ impl Session {
                 self.index = cast.iter().position(|c| c.id == name)?;
                 let avatar = &cast[self.index];
                 self.visible = avatar.parts.iter().map(|p| p.visible).collect();
-                s.view = View::for_avatar(avatar);
+                s.view = View::portrait();
                 a.springs = Springs::default();
                 a.select_ears(avatar.cat_ears);
                 a.walk = crate::walk::Walk::default();

@@ -1,0 +1,484 @@
+{
+  "format": "cpu-avatar",
+  "version": 1,
+  "name": "こと",
+  "canvas": {
+    "width": 1530,
+    "height": 2720
+  },
+  "landmarks": {
+    "faceWidth": 298,
+    "headCenter": [
+      766.5,
+      449.3
+    ],
+    "headPivot": [
+      766.5,
+      565.08
+    ],
+    "bodyPivot": [
+      766.5,
+      706.9
+    ],
+    "chin": [
+      766.5,
+      577
+    ],
+    "mouth": [
+      767.0,
+      515.0
+    ]
+  },
+  "content": {
+    "top": 101,
+    "bottom": 2670,
+    "cut": false
+  },
+  "parts": [
+    {
+      "id": "hair_back",
+      "image": "parts/hair_back.png",
+      "rect": {
+        "x": 368,
+        "y": 136,
+        "w": 801,
+        "h": 959
+      },
+      "mesh": {
+        "cols": 16,
+        "rows": 14
+      },
+      "role": "hair_back",
+      "depth": -0.8,
+      "sway": {
+        "channel": "back",
+        "amount": 0.06,
+        "direction": "down"
+      },
+      "anchor": [
+        766.5,
+        487.6
+      ]
+    },
+    {
+      "id": "arm_left",
+      "image": "parts/arm_left.png",
+      "rect": {
+        "x": 292,
+        "y": 642,
+        "w": 314,
+        "h": 954
+      },
+      "mesh": {
+        "cols": 10,
+        "rows": 14
+      },
+      "role": "arm",
+      "side": "left",
+      "anchor": [
+        554.0,
+        725.04
+      ]
+    },
+    {
+      "id": "arm_right",
+      "image": "parts/arm_right.png",
+      "rect": {
+        "x": 930,
+        "y": 638,
+        "w": 310,
+        "h": 957
+      },
+      "mesh": {
+        "cols": 10,
+        "rows": 14
+      },
+      "role": "arm",
+      "side": "right",
+      "anchor": [
+        984.0,
+        721.28
+      ]
+    },
+    {
+      "id": "neck",
+      "image": "parts/neck.png",
+      "rect": {
+        "x": 658,
+        "y": 534,
+        "w": 217,
+        "h": 208
+      },
+      "mesh": {
+        "cols": 8,
+        "rows": 8
+      },
+      "role": "neck"
+    },
+    {
+      "id": "torso",
+      "image": "parts/torso.png",
+      "rect": {
+        "x": 387,
+        "y": 609,
+        "w": 821,
+        "h": 2069
+      },
+      "mesh": {
+        "cols": 14,
+        "rows": 32
+      },
+      "role": "torso"
+    },
+    {
+      "id": "ear_left",
+      "image": "parts/ear_left.png",
+      "rect": {
+        "x": 544,
+        "y": 100,
+        "w": 156,
+        "h": 217
+      },
+      "mesh": {
+        "cols": 4,
+        "rows": 4
+      },
+      "role": "ear",
+      "side": "left",
+      "depth": -0.15
+    },
+    {
+      "id": "ear_right",
+      "image": "parts/ear_right.png",
+      "rect": {
+        "x": 829,
+        "y": 93,
+        "w": 154,
+        "h": 229
+      },
+      "mesh": {
+        "cols": 4,
+        "rows": 4
+      },
+      "role": "ear",
+      "side": "right",
+      "depth": -0.15
+    },
+    {
+      "id": "head",
+      "image": "parts/head.png",
+      "rect": {
+        "x": 609,
+        "y": 181,
+        "w": 314,
+        "h": 404
+      },
+      "mesh": {
+        "cols": 14,
+        "rows": 14
+      },
+      "role": "head",
+      "depth": 0
+    },
+    {
+      "id": "nose",
+      "image": "parts/nose.png",
+      "rect": {
+        "x": 745,
+        "y": 446,
+        "w": 42,
+        "h": 46
+      },
+      "mesh": {
+        "cols": 2,
+        "rows": 2
+      },
+      "role": "nose",
+      "depth": 1
+    },
+    {
+      "id": "eye_white_left",
+      "image": "parts/eye_white_left.png",
+      "rect": {
+        "x": 649,
+        "y": 391,
+        "w": 84,
+        "h": 60
+      },
+      "mesh": {
+        "cols": 8,
+        "rows": 4
+      },
+      "role": "eye_white",
+      "side": "left",
+      "depth": 0.45
+    },
+    {
+      "id": "eye_white_right",
+      "image": "parts/eye_white_right.png",
+      "rect": {
+        "x": 799,
+        "y": 388,
+        "w": 85,
+        "h": 58
+      },
+      "mesh": {
+        "cols": 8,
+        "rows": 4
+      },
+      "role": "eye_white",
+      "side": "right",
+      "depth": 0.45
+    },
+    {
+      "id": "iris_left",
+      "image": "parts/iris_left.png",
+      "rect": {
+        "x": 663,
+        "y": 389,
+        "w": 62,
+        "h": 61
+      },
+      "mesh": {
+        "cols": 6,
+        "rows": 6
+      },
+      "role": "iris",
+      "side": "left",
+      "depth": 0.45,
+      "clip": "eye_white_left"
+    },
+    {
+      "id": "iris_right",
+      "image": "parts/iris_right.png",
+      "rect": {
+        "x": 806,
+        "y": 386,
+        "w": 63,
+        "h": 61
+      },
+      "mesh": {
+        "cols": 6,
+        "rows": 6
+      },
+      "role": "iris",
+      "side": "right",
+      "depth": 0.45,
+      "clip": "eye_white_right"
+    },
+    {
+      "id": "eye_line_left",
+      "image": "parts/eye_line_left.png",
+      "rect": {
+        "x": 624,
+        "y": 376,
+        "w": 112,
+        "h": 77
+      },
+      "mesh": {
+        "cols": 8,
+        "rows": 4
+      },
+      "role": "eye_line",
+      "side": "left",
+      "depth": 0.5
+    },
+    {
+      "id": "eye_line_right",
+      "image": "parts/eye_line_right.png",
+      "rect": {
+        "x": 794,
+        "y": 372,
+        "w": 114,
+        "h": 76
+      },
+      "mesh": {
+        "cols": 8,
+        "rows": 4
+      },
+      "role": "eye_line",
+      "side": "right",
+      "depth": 0.5
+    },
+    {
+      "id": "eye_closed_left",
+      "image": "parts/eye_closed_left.png",
+      "rect": {
+        "x": 632,
+        "y": 404,
+        "w": 104,
+        "h": 45
+      },
+      "mesh": {
+        "cols": 8,
+        "rows": 4
+      },
+      "role": "eye_closed",
+      "side": "left",
+      "depth": 0.5
+    },
+    {
+      "id": "eye_closed_right",
+      "image": "parts/eye_closed_right.png",
+      "rect": {
+        "x": 796,
+        "y": 401,
+        "w": 102,
+        "h": 44
+      },
+      "mesh": {
+        "cols": 8,
+        "rows": 4
+      },
+      "role": "eye_closed",
+      "side": "right",
+      "depth": 0.5
+    },
+    {
+      "id": "mouth_open",
+      "image": "parts/mouth_open.png",
+      "rect": {
+        "x": 732,
+        "y": 492,
+        "w": 70,
+        "h": 57
+      },
+      "mesh": {
+        "cols": 8,
+        "rows": 6
+      },
+      "role": "mouth_open",
+      "depth": 0.55
+    },
+    {
+      "id": "mouth_closed",
+      "image": "parts/mouth_closed.png",
+      "rect": {
+        "x": 733,
+        "y": 504,
+        "w": 68,
+        "h": 22
+      },
+      "mesh": {
+        "cols": 8,
+        "rows": 4
+      },
+      "role": "mouth_closed",
+      "depth": 0.55
+    },
+    {
+      "id": "brow_left",
+      "image": "parts/brow_left.png",
+      "rect": {
+        "x": 634,
+        "y": 345,
+        "w": 95,
+        "h": 35
+      },
+      "mesh": {
+        "cols": 8,
+        "rows": 2
+      },
+      "role": "brow",
+      "side": "left",
+      "depth": 0.6
+    },
+    {
+      "id": "brow_right",
+      "image": "parts/brow_right.png",
+      "rect": {
+        "x": 794,
+        "y": 341,
+        "w": 101,
+        "h": 34
+      },
+      "mesh": {
+        "cols": 8,
+        "rows": 2
+      },
+      "role": "brow",
+      "side": "right",
+      "depth": 0.6
+    },
+    {
+      "id": "hair_side_left",
+      "image": "parts/hair_side_left.png",
+      "rect": {
+        "x": 563,
+        "y": 319,
+        "w": 127,
+        "h": 551
+      },
+      "mesh": {
+        "cols": 10,
+        "rows": 14
+      },
+      "role": "hair_side",
+      "side": "left",
+      "depth": 0.2,
+      "sway": {
+        "channel": "side",
+        "amount": 0.07,
+        "direction": "down"
+      },
+      "anchor": [
+        650.92,
+        380.5
+      ]
+    },
+    {
+      "id": "hair_side_right",
+      "image": "parts/hair_side_right.png",
+      "rect": {
+        "x": 827,
+        "y": 314,
+        "w": 132,
+        "h": 553
+      },
+      "mesh": {
+        "cols": 10,
+        "rows": 14
+      },
+      "role": "hair_side",
+      "side": "right",
+      "depth": 0.2,
+      "sway": {
+        "channel": "side",
+        "amount": 0.07,
+        "direction": "down"
+      },
+      "anchor": [
+        867.48,
+        375.7
+      ]
+    },
+    {
+      "id": "hair_front",
+      "image": "parts/hair_front.png",
+      "rect": {
+        "x": 544,
+        "y": 136,
+        "w": 443,
+        "h": 381
+      },
+      "mesh": {
+        "cols": 14,
+        "rows": 12
+      },
+      "role": "hair_front",
+      "depth": 0.7,
+      "sway": {
+        "channel": "front",
+        "amount": 0.025,
+        "direction": "down"
+      },
+      "anchor": [
+        766.5,
+        253.5
+      ]
+    }
+  ],
+  "tuning": {
+    "fixedFromY": 1600.9
+  }
+}

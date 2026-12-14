@@ -1,31 +1,63 @@
-"""Package a release binary with just the tracked sample avatar and notices."""
+"""Package a native binary, the configured characters and third-party notices."""
 
 import json
 import shutil
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 
-ROOT = Path(__file__).resolve().parents[1]
-SAMPLE = "server/assets/generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5"
+from release import ROOT, load_release, sync_version
 
 
-def collect(directory, executable):
+def copy_characters(root, directory, characters):
+    files = subprocess.check_output(
+        ["git", "ls-files", "-z", "--", "server/assets"], cwd=root
+    )
+    tracked = set(files.decode().split("\0"))
+
+    def copy(rel):
+        src = root / rel
+        if rel.as_posix() not in tracked or not src.is_file() or src.is_symlink():
+            raise ValueError(f"Missing or untracked character file: {rel}")
+        target = directory / rel.relative_to("server")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, target)
+        return target
+
+    for key in characters:
+        base = Path("server/assets") / key
+
+        manifest = json.loads(copy(base / "avatar.json").read_text(encoding="utf-8"))
+        copy(base / "preview.png")
+        if not manifest.get("parts"):
+            raise ValueError(f"{key}: empty avatar")
+        for part in manifest["parts"]:
+            image = PurePosixPath(part["image"])
+            if (
+                image.parent != PurePosixPath("parts")
+                or image.suffix != ".png"
+                or "\\" in str(image)
+            ):
+                raise ValueError(f"{key}: invalid part image {image}")
+            copy(base / image)
+        print(f"Bundled {key} ({len(manifest['parts'])} parts)")
+
+
+def collect(directory, executable, release):
     shutil.copy2(executable, directory)
-    shutil.copy2(ROOT / "README.md", directory)
-    files = subprocess.check_output(["git", "ls-files", "-z", "--", SAMPLE], cwd=ROOT)
-    for name in files.decode().split("\0"):
-        if name:
-            target = directory / Path(name).relative_to("server")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(ROOT / name, target)
-    if not (directory / Path(SAMPLE).relative_to("server") / "avatar.json").exists():
-        raise RuntimeError("Missing bundled avatar")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    (directory / "README.md").write_text(
+        readme.replace("](server/assets/", "](assets/"), encoding="utf-8"
+    )
+    shutil.copy2(ROOT / "release.json", directory)
+    copy_characters(ROOT, directory, release["characters"])
 
-    metadata = json.loads(subprocess.check_output(
-        ["cargo", "metadata", "--locked", "--format-version", "1"], cwd=ROOT
-    ))
+    metadata = json.loads(
+        subprocess.check_output(
+            ["cargo", "metadata", "--locked", "--format-version", "1"], cwd=ROOT
+        )
+    )
     package = next(p for p in metadata["packages"] if p["name"] == "turbojpeg-sys")
     library = Path(package["manifest_path"]).parent / "libjpeg-turbo"
     notices = directory / "libjpeg-turbo"
@@ -42,10 +74,20 @@ def collect(directory, executable):
 
 
 if __name__ == "__main__":
+    release = load_release()
+    version = release["version"]
+    sync_version(version)
     platform = sys.argv[1]
     windows = platform.startswith("windows-")
     binary = ROOT / "server/target/release" / ("shigusa.exe" if windows else "shigusa")
+    if (
+        subprocess.check_output([binary, "--version"], text=True).strip()
+        != f"shigusa {version}"
+    ):
+        raise RuntimeError("Server version mismatch. Rebuild the release binary.")
     with TemporaryDirectory() as tmp:
-        collect(Path(tmp), binary)
-        archive = shutil.make_archive(f"shigusa-{platform}", "zip" if windows else "gztar", tmp)
+        collect(Path(tmp), binary, release)
+        archive = shutil.make_archive(
+            f"shigusa-v{version}-{platform}", "zip" if windows else "gztar", tmp
+        )
         print(archive)

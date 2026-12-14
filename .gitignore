@@ -5,6 +5,7 @@ __pycache__/
 work/
 server/assets/test/
 server/assets/.building/
+server/assets/imported-*/
 docs/html/
 .env
 .env.*

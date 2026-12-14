@@ -67,7 +67,8 @@ def run(url):
     ):
         rx, other = Receiver(a), Receiver(b)
         first = rx.receive("hello")
-        assert len(first["params"]) == (23 if first["canWalk"] else 19)
+        assert first["view"]["preset"] == "portrait"
+        assert len(first["params"]) == 19 + 4 * first["canWalk"] + 2 * ("earPoses" in first)
         assert first == other.receive("hello")
         assert first["config"]["format"] == "jpeg"
         assert first["config"]["jpegQuality"] == 85
@@ -97,13 +98,14 @@ def run(url):
             {"type": "param", "id": "headYaw", "value": 42},
             {"type": "reset"},
             {"type": "motion", "autoBlink": False, "breath": False, "sway": False},
-            {"type": "view", "zoom": 10, "panY": 8},
+            {"type": "view", "preset": "full", "zoom": 10, "panY": 8},
             {"type": "part", "id": first["parts"][0]["id"], "visible": False},
             {"type": "character", "id": first["characters"][-1]["id"]},
         ]:
             a.send(json.dumps(command))
         second = rx.receive("hello")
         assert second["character"] == first["characters"][-1]["id"]
+        assert second["view"]["preset"] == "portrait"
         assert second["config"] == {
             "width": 500,
             "height": 332,

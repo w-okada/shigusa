@@ -99,7 +99,20 @@ fn assets(path: &Path) -> Result<Vec<Avatar>> {
             Err(err) => eprintln!("skip {}: {err:#}", dir.display()),
         }
     }
-    cast.sort_by(|a, b| a.id.cmp(&b.id));
+    // Keep the bundled order, followed by any locally created characters.
+    #[derive(serde::Deserialize)]
+    struct Release {
+        characters: Vec<String>,
+    }
+    let release: Release = serde_json::from_str(include_str!("../../release.json"))?;
+    let rank = |a: &Avatar| {
+        release
+            .characters
+            .iter()
+            .position(|id| id == &a.id)
+            .unwrap_or(usize::MAX)
+    };
+    cast.sort_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| a.id.cmp(&b.id)));
     ensure!(!cast.is_empty(), "no avatars in {}", path.display());
     Ok(cast)
 }
@@ -169,7 +182,9 @@ fn main() -> Result<()> {
             project_root,
         } => {
             let root = project_root.unwrap_or_else(|| {
-                if Path::new("tools/shigusa-gen").is_dir() {
+                if Path::new("tools/shigusa-gen").is_dir()
+                    || !Path::new("../tools/shigusa-gen").is_dir()
+                {
                     ".".into()
                 } else {
                     "..".into()
@@ -200,10 +215,8 @@ fn main() -> Result<()> {
                     preset: Some(serde_json::from_value(name.into())?),
                     ..View::default()
                 }
-            } else if zoom.is_none() && pan_y.is_none() {
-                View::for_avatar(a)
             } else {
-                View::default()
+                View::portrait()
             };
             if let Some(x) = zoom {
                 view.zoom = x.clamp(0.2, 4.)

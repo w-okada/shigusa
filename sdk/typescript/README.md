@@ -13,10 +13,10 @@ npm ci
 npm pack
 ```
 
-生成された `shigusa-client-0.2.0.tgz` をアプリのプロジェクトにコピーし、アプリ側でインストールします。npm レジストリへの公開は不要です。
+生成された `shigusa-client-0.3.0.tgz` をアプリのプロジェクトにコピーし、アプリ側でインストールします。npm レジストリへの公開は不要です。
 
 ```sh
-npm install ./shigusa-client-0.2.0.tgz
+npm install ./shigusa-client-0.3.0.tgz
 ```
 
 同じマシンで開発する場合は、SDK 側で `npm ci && npm run build` を実行し、アプリ側で `npm install /path/to/shigusa/sdk/typescript` としても使えます。ソースを変更したら SDK を再ビルドしてください。
@@ -119,7 +119,7 @@ function stop() {
 | --- | --- |
 | `setMode("manual")` | `pointer`（既定）、`manual`、`demo`。ボットが顔の向きなどを指定するときは manual。 |
 | `setPointer(0.3, -0.2)` | x、y は各 −1〜1。右・上が正。 |
-| `setView({ preset: "portrait" })` | `full`（全身）、`portrait`（ポートレイト）、`face`（顔）。選び直すと微調整をリセットします。 |
+| `setView({ preset: "portrait" })` | `full`（全身）、`portrait`（ポートレイト）、`face`（顔）。接続時とキャラクター切り替え時は `portrait` です。選び直すと微調整をリセットします。 |
 | `setView({ zoom: 1.2, panY: -0.4 })` | 選択中の画角を基準に調整します。zoom は 0.2〜4、panX、panY は −2〜2。 |
 | `setMotion({ autoBlink: true, breath: false, sway: true })` | 自動動作を部分更新。manual でも有効。 |
 | `setExpression("smile")` | `hello.expressions` から選択。 |

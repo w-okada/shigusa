@@ -24,17 +24,37 @@ cargo run --release --locked -- serve
 
 [http://localhost:8090/](http://localhost:8090/) を開きます。最初はポインターに追従します。「デモ」で会話の動き、「手動」でパラメーターによる操作を試せます。呼吸を手動で変えるには「呼吸」をオフにします。
 
-「画角」で **全身・ポートレイト・顔** を切り替えられます。配信解像度は変わりません。「画角の微調整とパラメーター」で倍率と位置を調整でき、同じ画角を選び直すと調整をリセットできます。
+初回接続時とキャラクター切り替え時の画角は **ポートレイト** です。「画角」で **全身・ポートレイト・顔** を切り替えられます。配信解像度は変わりません。「画角の微調整とパラメーター」で倍率と位置を調整でき、同じ画角を選び直すと調整をリセットできます。
 
 頭の上に左右の耳が独立したパーツとしてある人物は、読み込み時に耳の位置と大きさから自動判定します。対応するキャラクターでは「猫耳」の左右のスライダーで耳を伏せたり立てたりできます。笑顔や驚きで耳が立ち、悲しみや怒りで伏せ、ウィンクでは片耳だけ下がります。「揺れ」をオフにすると頭の動きに伴う耳の揺れと時々起きる耳のピクつきが止まります。髪に描き込まれた耳は動かせません。
 
-同梱キャラクターは[「いと」](server/assets/generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5/preview.png)（全身）です。「歩行デモと脚の操作」で「その場歩行」「前進（6歩）」と脚のスライダーを試せます。上半身の素材では「歩行デモ（上半身）」で腕振りと体の上下動を再生できます。追従、デモ、手動のどのモードでも利用できます。
+サーバーには次の5体を同梱しています。初期表示は「いと」です。「キャラクター」から切り替えられます。
+
+| キャラクター（プレビュー） | ディレクトリ名・キャラクター ID |
+| --- | --- |
+| [いと](server/assets/generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5/preview.png) | `generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5` |
+| [たろう](server/assets/generated-6d36be2adea96a535540fdea0addd696/preview.png) | `generated-6d36be2adea96a535540fdea0addd696` |
+| [こと](server/assets/generated-8c655b4b616ca31983bf7d0c5443fa26/preview.png) | `generated-8c655b4b616ca31983bf7d0c5443fa26` |
+| [ジン](server/assets/generated-44d7429358c55794764c442b7c56cd37/preview.png) | `generated-44d7429358c55794764c442b7c56cd37` |
+| [たなべ](server/assets/generated-34d9e60c73a6b9431ac26c87419fb49c/preview.png) | `generated-34d9e60c73a6b9431ac26c87419fb49c` |
+
+「歩行デモと脚の操作」で「その場歩行」「前進（6歩）」と脚のスライダーを試せます。上半身の素材では「歩行デモ（上半身）」で腕振りと体の上下動を再生できます。追従、デモ、手動のどのモードでも利用できます。
 
 - 全身の歩行には左右の脚パーツ、または胴体の画像に左右の脚が分かれて描かれた全身素材を使います。後者は `fixedFromY` のある素材で足元の透明な隙間から脚の位置を推定します。ロングドレスなどで判別できない場合は脚の操作を表示しません。
 - 全身の歩行に対応している場合、停止中は画面左と画面右の脚を別々に調整できます。「前後」は右に動かすと足を手前に出し、「膝」は右に動かすと膝を曲げて足を上げます。
 - 「その場歩行」は停止するまで続きます。「前進（6歩）」を押すと、少し引いた画角から手前まで歩き、自動で止まります。再度押すと最初から再生します。速さは 0.5〜1.8 倍です。
 - 歩き方は「標準」と「しなやか」の間をスライダーで調節できます。両端のボタンで切り替えることもできます。画面の初期値は「しなやか」です。足を中心に寄せ、腕振りと上体の揺れを抑えます。前後の歩幅は次の「前進」から変わり、それ以外は歩行中にも調節できます。
 - 「停止」は現在の奥行きで歩行を止め、手動で設定した脚の姿勢に戻します。「立ち位置を戻す」は脚の設定も初期化し、手前の立ち姿に戻します。
+
+### キャラクターのダウンロードとアップロード
+
+1. ビューアでキャラクターを選び、選択欄の下の「ダウンロード」を押します。設定（`avatar.json`）、参照するパーツ画像（`parts/*.png`）、プレビュー（存在する場合は `preview.png`）をまとめた ZIP を保存します。生成時の入力や作業ログは含みません。
+2. 移行先のビューアで「アップロード」を押し、保存した ZIP を展開せずに選択します。1 ファイルにつき 1 体、ZIP と展開後の合計サイズはそれぞれ 64 MiB までです。
+3. 登録が完了すると、操作した画面が新しいキャラクターに切り替わります。同名の場合は「こと (2)」のように番号が付きます。他の利用者も一覧から選択できます。素材はサーバーの素材ディレクトリ（`--assets`）の `imported-…/` に保存され、再起動後も使えます。
+
+この操作には Python や生成 API キーは不要で、画像生成の料金はかかりません。LAN 経由では、どちらの操作にもサーバーの `work/generation/access-code.txt` にある生成用コードが必要です。このコードは有料の生成にも使えるため、信頼できる利用者だけに共有してください。
+
+HTTP からも `GET /api/characters/<id>` で ZIP を取得し、`POST /api/characters` で ZIP 本体を送信できます。送信時の `Content-Type` は `application/zip` です。成功時は HTTP 201 と新しい `id`、`name` を含む JSON が返ります。LAN 経由ではどちらも `X-Avatar-Code` ヘッダーに生成用コードを指定します。
 
 ### ビルド済みサーバーを使う
 
@@ -47,7 +67,7 @@ cargo run --release --locked -- serve
 | macOS | `shigusa-macos-arm64`、`shigusa-macos-x64` |
 | TypeScript SDK（WASM 同梱） | `shigusa-typescript` |
 
-Actions の実行画面から対象の成果物を取得します。サーバーは中の tar.gz または zip も展開し、`assets/` がある場所で `./shigusa serve --host 127.0.0.1 --project-root .` を実行します。Windows では `.\shigusa.exe serve --host 127.0.0.1 --project-root .` を使います。配布用の素材は「いと」のみです。キャラクターの新規生成にはリポジトリの [生成ツール](tools/shigusa-gen/) が別途必要です。
+Actions の実行画面から対象の成果物を取得します。サーバーは中の tar.gz または zip も展開し、`assets/` がある場所で `./shigusa serve --host 127.0.0.1 --project-root .` を実行します。Windows では `.\shigusa.exe serve --host 127.0.0.1 --project-root .` を使います。配布版の5体は `assets/` に入っています。キャラクターの新規生成にはリポジトリの [生成ツール](tools/shigusa-gen/) が別途必要です。
 
 ### TypeScript アプリから使う
 
@@ -60,7 +80,7 @@ npm ci
 npm pack
 ```
 
-生成した `shigusa-client-0.2.0.tgz` をアプリにコピーし、アプリ側で `npm install ./shigusa-client-0.2.0.tgz` を実行します。サーバーを起動した状態で、ESM から以下のように使用します。
+生成した `shigusa-client-0.3.0.tgz` をアプリにコピーし、アプリ側で `npm install ./shigusa-client-0.3.0.tgz` を実行します。サーバーを起動した状態で、ESM から以下のように使用します。
 
 ```ts
 import { ShigusaClient } from "@shigusa/client";
@@ -100,7 +120,7 @@ WASM では Shigusa サーバーを起動せずに、同じ映像・操作 API �
 {"type":"config","format":"i420"}
 ```
 
-画角は `{"type":"view","preset":"face"}` で指定します。`full`（全身）、`portrait`（ポートレイト）、`face`（顔）に対応しています。[SDK での画角の指定と微調整](docs/sdk.html#framing)も参照してください。
+WebSocket と WASM の初期画角は `portrait` です。`snapshot` コマンドでも `--preset` を省略するとポートレイトになります。WebSocket での画角は `{"type":"view","preset":"face"}` で指定します。`full`（全身）、`portrait`（ポートレイト）、`face`（顔）に対応しています。[SDK での画角の指定と微調整](docs/sdk.html#framing)も参照してください。
 
 #### AVF1 のフレーム構造
 
@@ -152,7 +172,7 @@ systemctl --user status shigusa.service
 
 ### 静止画と計測
 
-`server/` で実行します。同梱の「いと」だけならキャラクターの指定は不要です。複数あるときは `--character` に `assets/` 直下のディレクトリ名を指定できます。
+`server/` で実行します。`--character` を省略すると一覧の先頭を使います。別のキャラクターを使うときは `--character` に `assets/` 直下のディレクトリ名を指定できます。
 
 ```sh
 cargo run --release -- snapshot --preset portrait --width 648 --height 864 --out portrait.png
@@ -195,7 +215,7 @@ uv run --project tools/shigusa-gen convert work/akari --to work/akari-preview --
 
 ### 新規生成（有料）
 
-人物の既定は `--preset human --image-size 2K --aspect-ratio 9:16` です。全身を正面から描いた一枚絵を推奨します。上半身のみの入力では見えない服や靴をモデルが補います。9:16 の人物は生成されたレイヤーの画素寸法を保って変換し、初期表示では全身を収めます。上半身を表示するときは、同じ素材をビューアのズームと表示位置、または SDK の `setView()` で調整します。配信解像度は別に設定できます。
+人物の既定は `--preset human --image-size 2K --aspect-ratio 9:16` です。全身を正面から描いた一枚絵を推奨します。上半身のみの入力では見えない服や靴をモデルが補います。9:16 の人物は生成されたレイヤーの画素寸法を保って変換し、初期表示はポートレイトになります。全身を表示するときは、ビューアの「全身」または SDK の `setView({ preset: "full" })` を使います。配信解像度は別に設定できます。
 
 従来の人物の上半身を生成する場合は `--aspect-ratio 1:1` を指定します。保存済みの正方形の母版を再利用するときは従来の比率を自動選択し、従来どおり 960 × 1280 に変換します。構図を変更するときは既存のパーツが混ざらないよう、新しい作業ディレクトリを使ってください。
 
@@ -213,6 +233,25 @@ uv run --project tools/shigusa-gen --env-file .env generate --out work/person --
 ```
 
 途中で止まったら同じコマンドを再実行します。既存の画像は省略し、不足パーツは抽出元より古い画像を除いて `attempts/` の候補を再検査します。別の絵を作るときは別の作業ディレクトリを指定してください。`--force` は候補の再検査を省略して選択した工程の既存出力も作り直します。`--only` は抽出レイヤーを絞るので、母版を保持するには `--steps` も併用します。
+
+## 配布版を作る
+
+リポジトリ直下の [release.json](release.json) で製品バージョンとサーバーに同梱するキャラクターを管理します。
+
+- `version` を更新したら、下記の `--sync` で Rust、TypeScript SDK、Python 生成ツールのバージョン、ロックファイル、インストール例を同期します。AVF1 と素材形式のバージョンは別に管理します。
+- `characters` には `server/assets/` 直下のディレクトリ名を表示順に指定します。配布対象の `avatar.json`、`preview.png`、参照先のパーツ PNG を Git に追加してください。設定に含まれないローカル素材は一覧の末尾に表示され、配布物には入りません。
+- サーバーをビルドし直すと新しい順序が反映されます。TypeScript SDK の tgz は WASM を含み、素材は別途指定します。
+
+Linux x64 での作成例です。
+
+```sh
+python3 tools/release.py --sync
+python3 tools/release.py
+cargo build --release --locked -p shigusa
+python3 tools/package_server.py linux-x64
+```
+
+アーカイブ名は `shigusa-v<version>-<platform>.tar.gz`（Windows は `.zip`）です。バージョンは `shigusa --version`、ビューアのヘッダー、SDK の `hello.version` で確認できます。
 
 ## 検証する
 

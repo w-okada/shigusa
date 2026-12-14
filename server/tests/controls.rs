@@ -39,7 +39,7 @@ fn protocol() {
         r#"{"type":"mouthShape","id":"i"}"#,
         r#"{"type":"param","id":"headYaw","value":5}"#,
         r#"{"type":"motion","autoBlink":false,"sway":false,"breath":false}"#,
-        r#"{"type":"view","zoom":10,"panX":-3,"panY":4}"#,
+        r#"{"type":"view","preset":"full","zoom":10,"panX":-3,"panY":4}"#,
         r#"{"type":"part","id":"hair_back","visible":false}"#,
     ] {
         assert_eq!(s.apply(t, &cast), Some(false))
@@ -65,6 +65,7 @@ fn protocol() {
         Some(true)
     );
     assert_eq!(s.index, 1);
+    assert_eq!(s.hello(&cast, 1)["view"]["preset"], "portrait");
     assert_eq!(s.settings.view.pan_x, 0.);
     assert_eq!(s.settings.width, 500);
     assert!(s.animator.mode == Mode::Manual);
@@ -87,6 +88,7 @@ fn view_presets_reset_adjustments_and_reject_invalid_updates() {
     use shigusa::raster::ViewPreset;
     let cast = [common::full()];
     let mut s = Session::new(&cast[0]);
+    assert_eq!(s.settings.view.preset, Some(ViewPreset::Portrait));
     for (name, preset) in [
         ("portrait", ViewPreset::Portrait),
         ("face", ViewPreset::Face),

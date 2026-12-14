@@ -26,6 +26,8 @@ export interface Walk {
 
 export interface Hello {
   type: "hello";
+  /** Version of the connected native or WASM renderer. */
+  version?: string;
   character: string;
   characters: readonly { id: string; name: string }[];
   canvas: readonly [number, number];
@@ -116,6 +118,7 @@ export function parseEvent(text: string): Hello | WalkEvent | Stats | undefined 
   switch (msg.type) {
     case "hello":
       if (typeof msg.character === "string" && typeof msg.canWalk === "boolean" &&
+          (msg.version === undefined || typeof msg.version === "string") &&
           (msg.canWalkInPlace === undefined || typeof msg.canWalkInPlace === "boolean") &&
           Array.isArray(msg.characters) && msg.characters.every(c =>
             object(c) && typeof c.id === "string" && typeof c.name === "string") &&

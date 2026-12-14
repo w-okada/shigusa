@@ -2,7 +2,16 @@
 #character { flex: 1; min-width: 0; }
 #createCharacter { color: var(--mint); border-color: #41685f; padding: 7px 12px; }
 #createCharacter:hover { background: #24433f; }
-#creator {
+#characterFiles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#characterFiles button { display: flex; align-items: center; justify-content: center; gap: 6px; }
+#characterFiles button:disabled { opacity: .5; cursor: wait; }
+#characterFiles svg { width: 16px; height: 16px; fill: none; stroke: var(--mint); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#transferStatus, #transferAuth p { font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }
+#transferStatus.error { color: #ffb7ac; }
+#transferAuth form { display: grid; gap: 12px; }
+#transferAuth input { color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px; min-width: 0; cursor: text; }
+#transferAuth .row { justify-content: end; }
+#transferAuth, #creator {
   width: min(520px, 94vw);
   max-height: 94dvh;
   padding: clamp(15px, 4vw, 24px);
@@ -12,7 +21,7 @@
   background: #191c24;
   box-shadow: 0 18px 72px #0007;
 }
-#creator::backdrop { background: #060811b8; }
+#transferAuth::backdrop, #creator::backdrop { background: #060811b8; }
 #creator [hidden] { display: none; }
 #creatorTitle { font-size: 18px; }
 #creatorClose { font-size: 24px; line-height: 1; padding: 4px 8px; color: var(--dim); background: none; border: 0; }

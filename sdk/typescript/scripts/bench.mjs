@@ -10,6 +10,7 @@ for (const opts of backends) {
     const client = new ShigusaClient({ ...opts, character, format, width: 648, height: 864, fps: 30, threads: 1 });
     try {
       await client.connect();
+      client.setView({ preset: "full" });
       client.setMode("demo");
       const samples = [];
       await new Promise((resolve, reject) => {

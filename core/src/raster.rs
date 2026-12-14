@@ -33,6 +33,13 @@ impl Default for View {
     }
 }
 impl View {
+    pub fn portrait() -> Self {
+        Self {
+            preset: Some(ViewPreset::Portrait),
+            ..Self::default()
+        }
+    }
+
     pub fn for_avatar(a: &Avatar) -> Self {
         let Some(c) = &a.content else {
             return Self::default();
