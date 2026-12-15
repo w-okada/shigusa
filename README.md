@@ -2,7 +2,7 @@
 
 一枚絵や文章から 2D キャラクターを作り、ブラウザで動かせます。マウスを動かすとキャラクターがその方向を向きます。
 
-**まずは同梱の「いと」で試せます。** キャラクターを動かすだけなら、開発ツールのインストールも API キーも不要です。
+**どの OS でも「いと」をはじめとする 13 体をすぐに試せます。** キャラクターを動かすだけなら、開発ツールのインストールも API キーも不要です。
 
 [ダウンロード](#ダウンロード) · [起動する](#起動する) · [操作ガイド](docs/guide.md) · [キャラクターを作る](#キャラクターを作る) · [開発者向け](#開発者向け)
 
@@ -10,19 +10,17 @@
 
 GitHub にログインし、お使いのパソコンに合うファイルを選んでください。ダウンロードにはこのリポジトリの閲覧権限が必要です。
 
-| パソコン | ダウンロード | 同梱キャラクター |
-| --- | --- | --- |
-| Windows（Intel・AMD） | [Windows x64][windows-x64] | 旧版（「いと」のみ） |
-| Mac（M シリーズ） | [Mac 用 Apple シリコン版][macos-arm64] | 旧版（「いと」のみ） |
-| Mac（Intel） | [Mac 用 Intel 版][macos-x64] | 旧版（「いと」のみ） |
-| Linux（Intel・AMD） | [Linux x64][linux-x64] | 13 体 |
-| Linux（ARM 64 ビット） | [Linux ARM64][linux-arm64] | 13 体 |
+| パソコン | ダウンロード |
+| --- | --- |
+| Windows（Intel・AMD） | [Windows x64][windows-x64] |
+| Mac（M シリーズ） | [Mac 用 Apple シリコン版][macos-arm64] |
+| Mac（Intel） | [Mac 用 Intel 版][macos-x64] |
+| Linux（Intel・AMD） | [Linux x64][linux-x64] |
+| Linux（ARM 64 ビット） | [Linux ARM64][linux-arm64] |
 
 Mac の種類は画面左上の Apple メニューから「この Mac について」で確認できます。
 
-**旧版で試せるのは「いと」の追従・デモ・手動操作・歩行などです。** マウスでの表情変更・ズーム・移動、複数人の表示、品質確認を Windows や Mac で使いたい場合は、[ソースから起動](docs/development.md#ソースから起動する) してください。
-
-リンクには保存期限があります。期限が切れていたら、[ビルド一覧][builds] で新しい実行結果を開き、ページ下部の **Artifacts** からお使いの OS に合う `shigusa-…` を選んでください。
+ダウンロードリンクの有効期限は **2027年3月15日** です。期限が切れていたら、[ビルド一覧][builds] で新しい実行結果を開き、ページ下部の **Artifacts** からお使いの OS に合う `shigusa-…` を選んでください。
 
 ## 起動する
 
@@ -77,9 +75,9 @@ Mac の種類は画面左上の Apple メニューから「この Mac につい�
 - [WebSocket と WASM](docs/development.md#typescript-アプリから使う) · [映像データの仕様](docs/development.md#avf1-のフレーム構造)
 
 [builds]: https://github.com/w-okada/shigusa/actions/workflows/build.yml?query=branch%3Amaster
-[windows-x64]: https://github.com/w-okada/shigusa/actions/runs/49178644691/artifacts/16702973435
-[macos-arm64]: https://github.com/w-okada/shigusa/actions/runs/49178644691/artifacts/16703003088
-[macos-x64]: https://github.com/w-okada/shigusa/actions/runs/49178644691/artifacts/16703181713
-[linux-x64]: https://github.com/w-okada/shigusa/actions/runs/49524007056/artifacts/16869828163
-[linux-arm64]: https://github.com/w-okada/shigusa/actions/runs/49524007056/artifacts/16869897726
-[typescript]: https://github.com/w-okada/shigusa/actions/runs/49524007056/artifacts/16870901253
+[windows-x64]: https://github.com/w-okada/shigusa/actions/runs/49543386564/artifacts/16882136012
+[macos-arm64]: https://github.com/w-okada/shigusa/actions/runs/49543386564/artifacts/16880658295
+[macos-x64]: https://github.com/w-okada/shigusa/actions/runs/49543386564/artifacts/16880499842
+[linux-x64]: https://github.com/w-okada/shigusa/actions/runs/49543386564/artifacts/16881146827
+[linux-arm64]: https://github.com/w-okada/shigusa/actions/runs/49543386564/artifacts/16882490082
+[typescript]: https://github.com/w-okada/shigusa/actions/runs/49543386564/artifacts/16881481266
