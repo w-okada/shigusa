@@ -1,6 +1,8 @@
 """Verify release packaging without depending on any locally generated avatars."""
 
+import hashlib
 import json
+import re
 import shutil
 import subprocess
 import unittest
@@ -8,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from package_server import copy_characters, copy_guides
-from release import FIELDS, ROOT, load_release, sync_version
+from release import FIELDS, ROOT, load_release, stage_assets, sync_version
 
 
 class ReleaseTest(unittest.TestCase):
@@ -46,7 +48,7 @@ class ReleaseTest(unittest.TestCase):
         sync_version(other, root=self.root)
         self.assertIn(
             f"shigusa-client-{other}.tgz",
-            (self.root / "README.md").read_text(encoding="utf-8"),
+            (self.root / "sdk/typescript/README.md").read_text(encoding="utf-8"),
         )
         sync_version(version, root=self.root, write=True)
         for name in FIELDS:
@@ -54,6 +56,31 @@ class ReleaseTest(unittest.TestCase):
                 (ROOT / name).read_text(encoding="utf-8"),
                 (self.root / name).read_text(encoding="utf-8"),
             )
+
+    def test_release_files_match_latest_links(self):
+        version = load_release()["version"]
+        tag = f"v{version}"
+        source = self.root / "artifacts"
+        source.mkdir()
+        for platform in ("macos-arm64", "macos-x64", "linux-arm64", "linux-x64"):
+            (source / f"shigusa-{tag}-{platform}.tar.gz").write_bytes(platform.encode())
+        (source / f"shigusa-{tag}-windows-x64.zip").write_bytes(b"windows")
+        (source / "unrelated.txt").write_bytes(b"ignore")
+        with self.assertRaisesRegex(ValueError, "Expected tag"):
+            stage_assets("v0.0.0-invalid", version, source, self.out)
+        with self.assertRaisesRegex(ValueError, "shigusa-client"):
+            stage_assets(tag, version, source, self.out)
+        (source / f"shigusa-client-{version}.tgz").write_bytes(b"sdk")
+        stage_assets(tag, version, source, self.out)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        names = set(re.findall(r"/releases/latest/download/([\w.-]+)", readme))
+        self.assertEqual(len(names), 6)
+        self.assertEqual({p.name for p in self.out.iterdir()}, names | {"SHA256SUMS"})
+        expected = {
+            f"{hashlib.sha256((self.out / name).read_bytes()).hexdigest()}  {name}"
+            for name in names
+        }
+        self.assertEqual(set((self.out / "SHA256SUMS").read_text().splitlines()), expected)
 
     def test_standalone_guide_links(self):
         self.out.mkdir()

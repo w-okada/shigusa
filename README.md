@@ -1,14 +1,46 @@
 # Shigusa
 
-一枚絵や文章から 2D キャラクターを作り、ブラウザで動かせます。マウスを動かすとキャラクターがその方向を向きます。
+**あなたの AI エージェントに、顔と表情を。**
 
-**どの OS でも「いと」をはじめとする 13 体をすぐに試せます。** キャラクターを動かすだけなら、開発ツールのインストールも API キーも不要です。
+Shigusa は、**一枚絵から作った 2D アバターをリアルタイムで動かして配信する軽量な映像サーバー**です。音声で会話する AI に、話すときの口の動きや、相手の話を聞くときの表情を加えられます。
 
-[ダウンロード](#ダウンロード) · [起動する](#起動する) · [操作ガイド](docs/guide.md) · [キャラクターを作る](#キャラクターを作る) · [開発者向け](#開発者向け)
+アプリは WebSocket でアバターの表情や顔の向きを指定し、描画済みの映像を受け取ります。**ブラウザでの表示には JPEG、WebRTC の映像入力には I420** が使えます。
+
+[ダウンロード](#ダウンロード) · [起動する](#起動する) · [操作ガイド](docs/guide.md) · [キャラクターを作る](#キャラクターを作る) · [TypeScript SDK](#開発者向け)
+
+![Shigusa の操作画面。「いと」「たろう」「こと」「ジン」を並べ、右側で表情や顔の向きを操作できます。](docs/viewer.png)
+
+## こんな使い方ができます
+
+| 用途 | 使い方 |
+| --- | --- |
+| AI 受付や語学レッスン | 音声ボットの発話に合わせてアバターの口を動かし、WebRTC で通話相手に映像と音声を届けます。 |
+| Web サイトの案内役 | ブラウザで受信した JPEG を次々に表示します。サイト側にキャラクターの素材や専用の描画エンジンを組み込む必要はありません。 |
+| 複数の AI による対談 | 登場人物ごとに WebSocket を接続します。話し手の口を動かしながら、聞き手の顔を話し手に向けられます。 |
+
+## 映像配信の仕組み
+
+一枚絵や文章からキャラクターの素材を一度作れば、配信中は Rust 製の描画エンジンがサーバーの CPU でアバターを動かします。**描画に GPU や生成 AI の呼び出しは不要です。**
+
+```mermaid
+flowchart LR
+    S["Shigusa<br/>CPU で描画"] -->|WebSocket · JPEG| B["ブラウザ"]
+    S -->|WebSocket · I420| A["AI ボット"]
+    A -.->|表情・口の動き| S
+    A -->|映像と音声| W["WebRTC クライアント"]
+    W -->|WebRTC| U["通話相手"]
+```
+
+- **JPEG** は画像を圧縮して送るため、転送量を抑えられます。同梱のブラウザビューアでは標準でこちらを使います。
+- **I420** は無圧縮の映像です。I420 に対応する WebRTC の映像入力に、JPEG の展開や色変換をせずに渡せます。転送量が多いため、Shigusa とボットを同じマシンで動かす場合に向いています。
+
+WebRTC クライアントには、たとえば LiveKit の SDK を使えます。AI ボットに組み込む場合は、Shigusa から受け取った映像をボット側で音声と同期させ、通話相手に配信します。
 
 ## ダウンロード
 
-GitHub にログインし、お使いのパソコンに合うファイルを選んでください。ダウンロードにはこのリポジトリの閲覧権限が必要です。
+「いと」をはじめとする 13 体を同梱しています。開発ツールや API キーを用意せずに、すぐに動かして試せます。
+
+以下のリンクからお使いのパソコンに合う最新版をダウンロードできます。リポジトリが非公開の場合は、閲覧権限のある GitHub アカウントでログインしてください。
 
 | パソコン | ダウンロード |
 | --- | --- |
@@ -20,11 +52,11 @@ GitHub にログインし、お使いのパソコンに合うファイルを選�
 
 Mac の種類は画面左上の Apple メニューから「この Mac について」で確認できます。
 
-ダウンロードリンクの有効期限は **2027年3月15日** です。期限が切れていたら、[ビルド一覧][builds] で新しい実行結果を開き、ページ下部の **Artifacts** からお使いの OS に合う `shigusa-…` を選んでください。
+[リリース一覧](https://github.com/w-okada/shigusa/releases) から過去のバージョンや、ダウンロードしたファイルの確認に使える `SHA256SUMS` も取得できます。
 
 ## 起動する
 
-1. ダウンロードした ZIP を展開します。中にある `.zip` または `.tar.gz` も展開し、**`assets` フォルダーと `shigusa`（Windows は `shigusa.exe`）が並んでいる場所**を開きます。
+1. ダウンロードしたファイル（Windows は `.zip`、Mac・Linux は `.tar.gz`）を展開します。**`assets` フォルダーと `shigusa`（Windows は `shigusa.exe`）が並んでいる場所**を開きます。
 2. その場所でターミナルを開き、下のコマンドを 1 つ実行します。
 3. ターミナルは開いたまま、ブラウザで **[http://127.0.0.1:8090/](http://127.0.0.1:8090/)** を開きます。「いと」が表示されたら準備完了です。
 
@@ -58,8 +90,6 @@ Mac の種類は画面左上の Apple メニューから「この Mac につい�
 | 歩かせる | 「全身」を選び、「その場歩行」または「前進（6歩）」を押します |
 | ほかのキャラクターと並べる | 「＋ 表示を追加」を押し、各画面の上で名前を選びます |
 
-![Shigusa の操作画面。「いと」「たろう」「こと」「ジン」を並べ、右側で表情や顔の向きを操作できます。](docs/viewer.png)
-
 [13 体のプレビューと詳しい操作方法](docs/guide.md) · [キャラクターの保存と読み込み](docs/guide.md#キャラクターのダウンロードとアップロード) · [困ったとき](docs/guide.md#困ったとき)
 
 ## キャラクターを作る
@@ -70,14 +100,37 @@ Mac の種類は画面左上の Apple メニューから「この Mac につい�
 
 ## 開発者向け
 
+TypeScript SDK を使うと、Node.js やブラウザからアバターを操作できます。次の例では、起動中の Shigusa に接続し、笑顔のアバターの映像を I420 で受け取ります。
+
+```ts
+import { ShigusaClient } from "@shigusa/client";
+
+const avatar = new ShigusaClient({
+  url: "ws://127.0.0.1:8090/ws",
+  format: "i420",
+  width: 648, height: 864, fps: 30,
+});
+
+avatar.onFrame(frame => {
+  // frame.payload に I420 の映像が 1 フレームずつ届きます。
+  console.log(frame.width, frame.height, frame.payload.byteLength);
+});
+
+await avatar.connect();
+avatar.setMode("manual");
+avatar.setExpression("smile");
+// 通話の終了時に avatar.close() を呼びます。
+```
+
+アプリ内で描画したい場合は、同じ SDK から WebAssembly（WASM）を使い、サーバーを起動せずに動かすこともできます。
+
 - [ソースから起動する](docs/development.md#ソースから起動する) · [配布版を作る](docs/development.md#配布版を作る)
-- [TypeScript SDK をダウンロード][typescript]（ZIP 内の `shigusa-client-0.3.0.tgz`） · [SDK の使い方](sdk/typescript/README.md)
+- [TypeScript SDK をダウンロード][typescript]（`shigusa-client.tgz`） · [SDK の使い方](sdk/typescript/README.md)
 - [WebSocket と WASM](docs/development.md#typescript-アプリから使う) · [映像データの仕様](docs/development.md#avf1-のフレーム構造)
 
-[builds]: https://github.com/w-okada/shigusa/actions/workflows/build.yml?query=branch%3Amaster
-[windows-x64]: https://github.com/w-okada/shigusa/actions/runs/49543386564/artifacts/16882136012
-[macos-arm64]: https://github.com/w-okada/shigusa/actions/runs/49543386564/artifacts/16880658295
-[macos-x64]: https://github.com/w-okada/shigusa/actions/runs/49543386564/artifacts/16880499842
-[linux-x64]: https://github.com/w-okada/shigusa/actions/runs/49543386564/artifacts/16881146827
-[linux-arm64]: https://github.com/w-okada/shigusa/actions/runs/49543386564/artifacts/16882490082
-[typescript]: https://github.com/w-okada/shigusa/actions/runs/49543386564/artifacts/16881481266
+[windows-x64]: https://github.com/w-okada/shigusa/releases/latest/download/shigusa-windows-x64.zip
+[macos-arm64]: https://github.com/w-okada/shigusa/releases/latest/download/shigusa-macos-arm64.tar.gz
+[macos-x64]: https://github.com/w-okada/shigusa/releases/latest/download/shigusa-macos-x64.tar.gz
+[linux-x64]: https://github.com/w-okada/shigusa/releases/latest/download/shigusa-linux-x64.tar.gz
+[linux-arm64]: https://github.com/w-okada/shigusa/releases/latest/download/shigusa-linux-arm64.tar.gz
+[typescript]: https://github.com/w-okada/shigusa/releases/latest/download/shigusa-client.tgz

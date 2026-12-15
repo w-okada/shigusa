@@ -4,7 +4,15 @@ WebSocket 配信と WebAssembly（WASM）によるローカル描画に共通の
 
 ## アプリに組み込む
 
-ソースからパッケージを作る場合は Rust と Node.js 22 以上を用意し、Shigusa のリポジトリで実行します。配布済みの tgz を利用するアプリでは Rust は不要です。
+[GitHub Releases から最新版をダウンロード](https://github.com/w-okada/shigusa/releases/latest/download/shigusa-client.tgz) し、`shigusa-client.tgz` をアプリの `package.json` と同じ場所に置いて実行します。展開や Rust のインストールは不要です。
+
+```sh
+npm install ./shigusa-client.tgz
+```
+
+### ソースからパッケージを作る場合
+
+Rust と Node.js 22 以上を用意し、Shigusa のリポジトリで実行します。
 
 ```sh
 rustup target add wasm32-unknown-unknown

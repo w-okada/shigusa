@@ -192,15 +192,15 @@ footer a:last-child { margin-left:auto }
       <figure class="sample"><figcaption>ターミナル 1 · Shigusa</figcaption><pre tabindex="0"><code id="serve">cd server
 cargo run --release --locked -- serve --host 127.0.0.1</code></pre></figure>
       <p>起動ログに <code>http://127.0.0.1:8090/</code> が表示されたら、そのまま起動しておきます。既にサーバーが動いている場合は、実際の接続先を SDK の <code>url</code> に指定します。</p>
-      <h3>2. SDK をパッケージ化する</h3>
-      <p>配布済みの tgz があれば手順 3 に進みます。ソースから作成する場合は Rust と Node.js を用意し、リポジトリのルートから実行します。<code>npm pack</code> が SDK をビルドし、<code>sdk/typescript/</code> に配布用のファイルを作ります。</p>
+      <h3>2. SDK を入手する</h3>
+      <p><a href="https://github.com/w-okada/shigusa/releases/latest/download/shigusa-client.tgz">GitHub Releases から最新版をダウンロード</a>したら、展開せずに手順 3 に進みます。ソースから作成する場合は Rust と Node.js を用意し、リポジトリのルートから実行します。<code>npm pack</code> が SDK をビルドし、<code>sdk/typescript/</code> に配布用のファイルを作ります。</p>
       <figure class="sample"><figcaption>ターミナル 2 · Shigusa</figcaption><pre tabindex="0"><code id="pack">rustup target add wasm32-unknown-unknown
 cd sdk/typescript
 npm ci
 npm pack</code></pre></figure>
       <h3>3. 利用するアプリに追加する</h3>
-      <p><code>shigusa-client-0.3.0.tgz</code> をアプリの <code>package.json</code> と同じディレクトリにコピーします。新しいディレクトリで試す場合は、まずそこで <code>npm init -y</code> を実行してください。</p>
-      <figure class="sample"><figcaption>ターミナル 2 · アプリのルート</figcaption><pre tabindex="0"><code id="install">npm install ./shigusa-client-0.3.0.tgz
+      <p>ダウンロードした <code>shigusa-client.tgz</code> をアプリの <code>package.json</code> と同じディレクトリにコピーします。ソースから作成した場合は、以下のファイル名を <code>shigusa-client-0.3.0.tgz</code> に読み替えます。新しいディレクトリで試す場合は、まずそこで <code>npm init -y</code> を実行してください。</p>
+      <figure class="sample"><figcaption>ターミナル 2 · アプリのルート</figcaption><pre tabindex="0"><code id="install">npm install ./shigusa-client.tgz
 npm install --save-dev typescript@5.9.3</code></pre></figure>
       <p class="note">2 行目はサンプルのコンパイル用です。既存の TypeScript プロジェクトでは導入済みのコンパイラーを使えます。SDK はローカル配布のため、パッケージ名だけを指定して公開レジストリから取得する手順はありません。</p>
       <p><b>SDK とアプリを並行して開発する場合</b> は、SDK ディレクトリで <code>npm ci</code> と <code>npm run build</code> を実行し、アプリ側で <code>npm install /path/to/shigusa/sdk/typescript</code> としても使えます。パスを手元の環境に合わせ、SDK の変更後は再ビルドします。</p>

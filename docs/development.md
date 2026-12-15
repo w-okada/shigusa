@@ -84,7 +84,7 @@ ZIP には `avatar.json`、参照するパーツ画像、プレビューが含�
 
 ### TypeScript アプリから使う
 
-Node.js 22 以上またはブラウザのアプリから [TypeScript SDK](../sdk/typescript/README.md) をインポートできます。サンプルや各メソッドの使い方は [TypeScript SDK ガイド](sdk.html) をブラウザで開いてください。SDK をソースから作るときは Rust と Node.js 22 以上を用意し、リポジトリのルートで以下を実行します。
+Node.js 22 以上またはブラウザのアプリから [TypeScript SDK](../sdk/typescript/README.md) をインポートできます。サンプルや各メソッドの使い方は [TypeScript SDK ガイド](sdk.html) をブラウザで開いてください。[配布済みの SDK](https://github.com/w-okada/shigusa/releases/latest/download/shigusa-client.tgz) を使う場合は、アプリのディレクトリで `npm install ./shigusa-client.tgz` を実行します。SDK をソースから作るときは Rust と Node.js 22 以上を用意し、リポジトリのルートで以下を実行します。
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -285,18 +285,23 @@ python3 tools/package_server.py linux-x64
 
 アーカイブ名は `shigusa-v<version>-<platform>.tar.gz`（Windows は `.zip`）です。バージョンは `shigusa --version`、ビューアのヘッダー、SDK の `hello.version` で確認できます。
 
-### README のダウンロードリンクを更新する
+### GitHub Releases に配布する
 
-[GitHub Actions](../.github/workflows/build.yml) は push、プルリクエスト、手動実行で以下の成果物を作ります。各 OS でネイティブビルドとテストを実行します。
+[GitHub Actions](../.github/workflows/build.yml) はブランチへの push、プルリクエスト、手動実行でビルドとテストを行います。リリースを作成するのは、`release.json` のバージョンと一致する `vX.Y.Z` タグを push したときだけです。
 
-| 対象 | 成果物 |
-| --- | --- |
-| Linux | `shigusa-linux-x64`、`shigusa-linux-arm64` |
-| Windows | `shigusa-windows-x64` |
-| macOS | `shigusa-macos-arm64`、`shigusa-macos-x64` |
-| TypeScript SDK（WASM 同梱） | `shigusa-typescript` |
+1. `release.json` のバージョンを更新し、`python3 tools/release.py --sync` を実行します。差分を確認し、変更をコミットして `master` に push します。
+2. 配布するコミットで次のコマンドを実行します。タグのメッセージがリリースの説明になるので、変更点を記入してください。
 
-[ビルド一覧](https://github.com/w-okada/shigusa/actions/workflows/build.yml) から対象の実行を開き、Artifacts にある各ファイルのリンクをコピーします。[README](../README.md) 末尾の `[windows-x64]` などの URL と、表の同梱内容を更新します。リンクはそのビルドの保存期限まで有効です。新しいビルドに自動では切り替わりません。
+```sh
+python3 tools/release.py
+tag=$(python3 -c 'import json; print("v" + json.load(open("release.json"))["version"])')
+git tag -a "$tag"
+git push origin "refs/tags/$tag"
+```
+
+3. [ビルド一覧](https://github.com/w-okada/shigusa/actions/workflows/build.yml) で `release` ジョブの成功を確認し、[最新版](https://github.com/w-okada/shigusa/releases/latest) を開きます。
+
+サーバー 5 種類と SDK のテストがすべて通ると、同じビルドの成果物を固定ファイル名で登録します。README の `releases/latest/download/…` は最新版を指すため、リリースごとの書き換えは不要です。各リリースには 6 ファイルの SHA-256 を記録した `SHA256SUMS` も含まれます。
 
 ## 検証する
 

@@ -73,3 +73,27 @@ jobs:
           name: shigusa-typescript
           path: sdk/typescript/shigusa-client-*.tgz
           if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [native, sdk]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: shigusa-*
+          path: artifacts
+          merge-multiple: true
+      - name: Check tag and prepare release files
+        run: python3 tools/release.py --stage-assets "$GITHUB_REF_NAME"
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --verify-tag --title "Shigusa $GITHUB_REF_NAME" --notes-from-tag
