@@ -60,7 +60,7 @@ class ReleaseTest(unittest.TestCase):
             subprocess.run(["git", *args], cwd=self.root, check=True)
 
         git("init", "-q")
-        for key in ("a", "b", "local"):
+        for key in ("a", "b", "c", "d", "local"):
             base = self.root / "server/assets" / key
             (base / "parts").mkdir(parents=True)
             (base / "avatar.json").write_text('{"parts":[{"image":"parts/head.png"}]}')
@@ -71,8 +71,34 @@ class ReleaseTest(unittest.TestCase):
                 "worker.log",
             ]:
                 (base / name).touch()
+        painted = self.root / "server/assets/a"
+        (painted / "avatar.json").write_text(
+            '{"portraitRig":"ito-v1","parts":[{"image":"parts/head.png"}]}'
+        )
+        for side in ("left", "right"):
+            (painted / "parts" / f"turn_{side}.png").touch()
+        full = self.root / "server/assets/b"
+        (full / "avatar.json").write_text(
+            '{"portraitRig":"ito-v2","parts":[{"image":"parts/head.png"}]}'
+        )
+        for name in ("turn_left", "turn_right", "turn_full_left", "turn_full_right"):
+            (full / "parts" / f"{name}.png").touch()
+        layers = self.root / "server/assets/c"
+        (layers / "avatar.json").write_text(
+            '{"portraitRig":"layers-v1","parts":[{"image":"parts/head.png"}]}'
+        )
+        files = {f"turn_{key}_{side}.png" for key in ("face", "torso") for side in ("left", "right")}
+        for name in files:
+            (layers / "parts" / name).touch()
+        keyed = self.root / "server/assets/d"
+        (keyed / "avatar.json").write_text(
+            '{"portraitRig":"keyed-v1","parts":[{"image":"parts/head.png"}]}'
+        )
+        head_files = {"turn_head.png", "turn_torso_left.png", "turn_torso_right.png"}
+        for name in head_files:
+            (keyed / "parts" / name).touch()
         git("add", "server/assets")
-        copy_characters(self.root, self.out, ["a", "b"])
+        copy_characters(self.root, self.out, ["a", "b", "c", "d"])
         self.assertEqual(
             {
                 p.relative_to(self.out).as_posix()
@@ -81,9 +107,13 @@ class ReleaseTest(unittest.TestCase):
             },
             {
                 f"assets/{key}/{name}"
-                for key in ("a", "b")
+                for key in ("a", "b", "c", "d")
                 for name in ("avatar.json", "preview.png", "parts/head.png")
-            },
+            }
+            | {f"assets/{k}/parts/turn_{side}.png" for k in ("a", "b") for side in ("left", "right")}
+            | {f"assets/c/parts/{name}" for name in files}
+            | {f"assets/d/parts/{name}" for name in head_files}
+            | {"assets/b/parts/turn_full_left.png", "assets/b/parts/turn_full_right.png"},
         )
         git("rm", "-q", "--cached", "server/assets/b/parts/head.png")
         with self.assertRaisesRegex(ValueError, "head.png"):

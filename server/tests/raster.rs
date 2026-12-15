@@ -250,3 +250,80 @@ fn framing_presets_keep_the_face_in_view_at_different_aspect_ratios() {
         }
     }
 }
+
+#[test]
+fn jaw_covers_the_neck_even_with_opposing_turns() {
+    use shigusa::params::{BODY_YAW, HEAD_YAW};
+    for id in [
+        "generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5",
+        "generated-f6209d46bce6a9ab8260322de4aaaf9c",
+    ] {
+        let a = load(&std::path::Path::new("assets").join(id)).unwrap();
+        let ids: Vec<_> = a
+            .parts
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| matches!(p.role, Role::Neck | Role::Head).then_some(i))
+            .collect();
+        let w = a.canvas.width as usize / 2;
+        let h = a.canvas.height as usize / 2;
+        let [x, y] = a.landmarks.chin;
+        let f = a.landmarks.face_width;
+        for yaw in [-1., -0.5, 0.5, 1.] {
+            for body in [-1., 0., 1.] {
+                let mut p = DEFAULT;
+                p[HEAD_YAW] = yaw;
+                p[BODY_YAW] = body;
+                let pixels = single(&a, &deform(&a, &p), &ids, w, h);
+                // Follow the central strip from inside the cheek down to the throat.
+                for row in ((y - 0.22 * f) * 0.5) as usize..(y * 0.5) as usize {
+                    for col in ((x - 0.04 * f) * 0.5) as usize..((x + 0.04 * f) * 0.5) as usize {
+                        assert_ne!(
+                            pixels[row * w + col],
+                            0xff000000,
+                            "{} {yaw} {body} {col} {row}",
+                            a.name
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn gaze_stays_inside_both_eye_masks_during_a_turn() {
+    use shigusa::params::{GAZE_X, HEAD_YAW};
+    let a = load(std::path::Path::new(
+        "assets/generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5",
+    ))
+    .unwrap();
+    for (i, part) in a
+        .parts
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.role == Role::Iris)
+    {
+        let mask = part.clip.unwrap();
+        for yaw in [-1., 1.] {
+            let visible_iris = |gaze| {
+                let mut p = DEFAULT;
+                p[HEAD_YAW] = yaw;
+                p[GAZE_X] = gaze;
+                let pose = deform(&a, &p);
+                let eye = single(&a, &pose, &[mask, i], 765, 1360);
+                let white = single(&a, &pose, &[mask], 765, 1360);
+                eye.into_iter().zip(white).filter(|(a, b)| a != b).count()
+            };
+            let centered = visible_iris(0.);
+            assert!(centered > 0);
+            for gaze in [-1., 1.] {
+                assert!(
+                    visible_iris(gaze) > centered / 2,
+                    "{:?} {yaw} {gaze}",
+                    part.side
+                );
+            }
+        }
+    }
+}

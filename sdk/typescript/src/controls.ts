@@ -37,6 +37,7 @@ export function validate(control: Control, hello: Hello) {
       range("y", c.y, -1, 1);
       break;
     case "view":
+      if (c.painted !== undefined && typeof c.painted !== "boolean") throw new TypeError("Invalid painted");
       if (c.preset !== undefined && !isViewPreset(c.preset)) throw new RangeError("Invalid view preset");
       if (c.zoom !== undefined) range("zoom", c.zoom, 0.2, 4);
       if (c.panX !== undefined) range("panX", c.panX, -2, 2);

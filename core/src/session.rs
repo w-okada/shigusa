@@ -1,7 +1,8 @@
 use crate::{
     animator::*,
     avatar::Avatar,
-    deform::{Pose, deform},
+    constants::MAX_YAW_DEGREES,
+    deform::{Pose, deform, deform_classic},
     frame::{DEFAULT_QUALITY, Format},
     params::*,
     raster::*,
@@ -16,6 +17,8 @@ pub struct Session {
     pub index: usize,
     pub settings: Settings,
     pub animator: Animator,
+    painted_params: Params,
+    portrait_cache: crate::portrait::Cache,
     pub visible: Vec<bool>,
     pub fps: usize,
     pub format: Format,
@@ -28,10 +31,15 @@ impl Session {
         Self {
             index: 0,
             settings: Settings {
-                view: View::portrait(),
+                view: View {
+                    painted: a.has_portrait_rig(),
+                    ..View::portrait()
+                },
                 ..Settings::default()
             },
             animator,
+            painted_params: DEFAULT,
+            portrait_cache: Default::default(),
             visible: a.parts.iter().map(|p| p.visible).collect(),
             fps: 30,
             format: Format::Jpeg,
@@ -40,8 +48,18 @@ impl Session {
     }
     pub fn step(&mut self, cast: &[Avatar], dt: f64) -> Vec<Pose> {
         let a = &cast[self.index];
-        let p = self.animator.step(dt);
-        let mut poses = deform(a, &p);
+        let (p, yaw) = self.animator.sample(dt);
+        self.painted_params = p;
+        // Keep the heading separate from shoulder swing so planted feet stay still.
+        // A keyed head follows the posed neck, including shoulder swing.
+        if a.keyed.is_none() {
+            self.painted_params[BODY_YAW] = yaw;
+        }
+        let mut poses = if self.settings.view.painted && a.has_portrait_rig() {
+            deform(a, &p)
+        } else {
+            deform_classic(a, &p)
+        };
         if p[WALK_WEIGHT] > 0. && !a.can_walk() {
             // In a portrait only the upper body is visible. Add the weight
             // transfer to the existing arm swing and counter-rotation.
@@ -59,12 +77,29 @@ impl Session {
     }
 
     pub fn render(&self, cast: &[Avatar], poses: &[Pose]) -> Vec<u32> {
-        render(&cast[self.index], poses, &self.visible, self.settings)
+        render_with_cache(
+            &cast[self.index],
+            &self.painted_params,
+            poses,
+            &self.visible,
+            self.settings,
+            Some(&self.portrait_cache),
+        )
     }
 
     pub fn hello(&self, cast: &[Avatar], cores: usize) -> Value {
         let a = &cast[self.index];
-        let s = self.settings;
+        let mut s = self.settings;
+        let supported = a.has_portrait_rig();
+        s.view.painted &= supported;
+        let mut params = describe(a.can_walk(), a.cat_ears);
+        if s.view.painted {
+            params[HEAD_YAW]["maxDegrees"] = json!(a.tuning.yaw_degrees);
+            params[BODY_YAW]["maxDegrees"] = json!(MAX_YAW_DEGREES);
+        } else {
+            // The classic torso shifts and narrows, with no rotation in degrees.
+            params[HEAD_YAW]["maxDegrees"] = json!(a.tuning.classic_yaw_degrees());
+        }
         let characters: Vec<_> = cast
             .iter()
             .map(|c| json!({"id":c.id,"name":c.name}))
@@ -82,8 +117,8 @@ impl Session {
         });
         let mut hello = json!({
             "type": "hello", "version": env!("CARGO_PKG_VERSION"),
-            "character": a.id, "characters": characters,
-            "canvas": [a.canvas.width,a.canvas.height], "params": describe(a.can_walk(), a.cat_ears),
+            "character": a.id, "characters": characters, "hasPaintedViews": supported,
+            "canvas": [a.canvas.width,a.canvas.height], "params": params,
             "canWalk": a.can_walk(), "canWalkInPlace": a.can_walk_in_place(),
             "expressions": EXPRESSIONS.map(|e|e.0), "mouthShapes": MOUTHS.map(|e|e.0),
             "parts": parts, "config": config, "view": s.view,
@@ -130,6 +165,7 @@ impl Session {
                 *s = next;
             }
             "view" => {
+                let was_painted = s.view.painted;
                 let base = match obj.get("preset") {
                     Some(v) => View {
                         preset: Some(ViewPreset::deserialize(v).ok()?),
@@ -139,10 +175,13 @@ impl Session {
                 };
                 s.view = View {
                     preset: base.preset,
+                    painted: boolean("painted", base.painted)?
+                        && cast[self.index].has_portrait_rig(),
                     zoom: num("zoom", base.zoom)?.clamp(0.2, 4.),
                     pan_x: num("panX", base.pan_x)?.clamp(-2., 2.),
                     pan_y: num("panY", base.pan_y)?.clamp(-2., 2.),
-                }
+                };
+                return Some(was_painted != s.view.painted);
             }
             "pointer" => {
                 a.pointer = [
@@ -194,7 +233,12 @@ impl Session {
                 self.index = cast.iter().position(|c| c.id == name)?;
                 let avatar = &cast[self.index];
                 self.visible = avatar.parts.iter().map(|p| p.visible).collect();
-                s.view = View::portrait();
+                self.painted_params = DEFAULT;
+                self.portrait_cache = Default::default();
+                s.view = View {
+                    painted: avatar.has_portrait_rig(),
+                    ..View::portrait()
+                };
                 a.springs = Springs::default();
                 a.select_ears(avatar.cat_ears);
                 a.walk = crate::walk::Walk::default();

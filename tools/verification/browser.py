@@ -18,11 +18,17 @@ def run(page, url, out):
     page.wait_for_selector("#metrics strong", timeout=10000)
     assert page.title() == "Shigusa"
     assert page.locator("h1").inner_text() == "Shigusa"
+    github = page.get_by_role("link", name="GitHub")
+    assert github.is_visible()
+    assert github.get_attribute("href") == "https://github.com/w-okada/shigusa"
+    assert github.get_attribute("target") == "_blank"
     page.wait_for_function("$('stream').textContent.includes('JPEG')")
     assert page.input_value("#format") == "jpeg"
     assert page.input_value("#jpegQuality") == "85"
     assert page.is_visible("#screen") and page.is_hidden("#rawScreen")
-    assert page.evaluate("frameId > 0n && timestampUs > 0n && intervalMs > 0")
+    assert page.evaluate(
+        "active.player.frameId > 0n && active.player.timestampUs > 0n && active.player.intervalMs > 0"
+    )
     # Preserve all 64 bits, skip future extensions, and reject legacy or malformed frames.
     assert page.evaluate("""() => {
         const buf = new ArrayBuffer(48 + 6);
@@ -46,6 +52,18 @@ def run(page, url, out):
         return !parseFrame(buf.slice(0, 16));
     }""")
     page.screenshot(path=out / "viewer.png")
+
+    # Inspection drives a separate renderer. No trial or paid action is sent.
+    selected = page.input_value("#character")
+    page.click("#reviewCharacter")
+    page.wait_for_selector("#qBody", timeout=30000)
+    page.click("#qModes button:nth-child(2)")
+    page.click("#qStops button:first-child")
+    assert page.locator("#qBefore").bounding_box()["height"] > 145
+    assert page.locator("#qAngle").input_value() == "0"
+    assert page.input_value("#character") == selected
+    page.screenshot(path=out / "quality.png")
+    page.click("#qClose")
 
     def check_walk():
         gait = page.locator("#gait")
@@ -76,6 +94,14 @@ def run(page, url, out):
 
     # Verify both sources and the cost gate without submitting a paid request.
     page.click("#createCharacter")
+    assert not page.is_checked("#newPainted")
+    page.check("#paidConsent")
+    page.check("#newPainted")
+    assert not page.is_checked("#paidConsent") and page.is_visible("#turnFee")
+    page.select_option("#newPreset", "creature")
+    assert page.is_disabled("#newPainted") and not page.is_checked("#newPainted")
+    page.select_option("#newPreset", "human")
+    assert page.is_enabled("#newPainted")
     page.fill("#newName", "画面テスト")
     assets = Path(__file__).resolve().parents[2] / "server/assets"
     sample = assets / page.input_value("#character") / "preview.png"
@@ -104,7 +130,23 @@ def run(page, url, out):
     page.mouse.move(0, 440)
     for i in range(3):
         capture(f"sway{i}", [90, 220, 900][i])
-    press("manual")
+    page.click('#yawPresets [data-turn="1"]')
+    assert page.evaluate('mode === "manual" && manual.headYaw === 1 && manual.bodyYaw === 1')
+    supported = page.evaluate("active.info.hasPaintedViews")
+    assert page.is_enabled("#painted") == page.is_checked("#painted") == supported
+    if supported:
+        assert page.locator("#yawParams output").all_text_contents() == ["45°", "45°"]
+        page.uncheck("#painted")
+        page.wait_for_function("$('param-headYaw').max === '21'")
+    assert page.locator("#yawParams output").all_text_contents() == ["21°", "100%"]
+    if supported:
+        page.check("#painted")
+        page.wait_for_function("$('param-headYaw').max === '45'")
+    page.fill("#param-headYaw", "-15")
+    assert page.evaluate("manual.headYaw === -15 / Number($('param-headYaw').max) && manual.bodyYaw === 1")
+    capture("opposite-turn", 250)
+    page.click('#yawPresets [data-turn="0"]')
+    assert page.evaluate("manual.headYaw === 0 && manual.bodyYaw === 0")
     page.uncheck("#autoBlink")
     assert page.locator('#framing [aria-pressed="true"]').get_attribute("data-key") == "portrait"
     for preset in ["portrait", "face", "full"]:
@@ -151,24 +193,24 @@ def run(page, url, out):
     page.press("#threads", "Enter")
     page.select_option("#maxError", "0")
     page.wait_for_function(
-        "document.querySelector('#stream').textContent.includes('RAW')"
+        "$('stream').textContent.includes('RAW')"
     )
-    page.evaluate("ws.close()")
-    page.wait_for_function("!ready")
+    page.evaluate("active.ws.close()")
+    page.wait_for_function("!active.ready")
     page.wait_for_function(
-        "ready && displayed>1 && rawCanvas.width===432 && $('stream').textContent.includes('RAW')"
+        "active.ready && active.player.displayed>1 && active.player.rawCanvas.width===432 && $('stream').textContent.includes('RAW')"
     )
     assert page.is_visible("#rawScreen") and page.is_hidden("#screen")
     capture("raw")
     page.select_option("#format", "jpeg")
-    page.wait_for_function("$('stream').textContent.includes('JPEG') && canvas.width===432")
+    page.wait_for_function("$('stream').textContent.includes('JPEG') && active.player.canvas.width===432")
     assert page.is_enabled("#jpegQuality") and page.input_value("#jpegQuality") == "70"
     assert page.is_visible("#screen") and page.is_hidden("#rawScreen")
     capture("jpeg")
-    page.evaluate("ws.close()")
-    page.wait_for_function("!ready")
+    page.evaluate("active.ws.close()")
+    page.wait_for_function("!active.ready")
     page.wait_for_function(
-        "ready && displayed>1 && canvas.width===432 && $('stream').textContent.includes('JPEG')"
+        "active.ready && active.player.displayed>1 && active.player.canvas.width===432 && $('stream').textContent.includes('JPEG')"
     )
     assert page.input_value("#jpegQuality") == "70"
     page.wait_for_timeout(1300)
@@ -176,9 +218,12 @@ def run(page, url, out):
     if page.locator("#character option").count() > 1:
         page.select_option("#character", index=1)
         page.wait_for_timeout(500)
+        page.wait_for_function("active.ready")
+        assert page.is_enabled("#painted") == page.is_checked("#painted") == page.evaluate("active.info.hasPaintedViews")
         capture("second")
         check_walk()
     page.set_viewport_size({"width": 390, "height": 840})
+    assert github.is_visible()
     page.screenshot(path=out / "mobile.png", full_page=True)
     assert page.evaluate("document.body.scrollWidth<=innerWidth")
     page.click("#createCharacter")
@@ -188,12 +233,18 @@ def run(page, url, out):
 
     # Simulate a reconnect during a retry without starting a generation job.
     job = "generated-" + "0" * 32
+    previews = ["hair_front"]
+    page.route(
+        "**/api/generation/" + job + "/parts/*",
+        lambda route: route.fulfill(path=sample, content_type="image/png"),
+    )
     page.route(
         "**/api/generation/" + job,
         lambda route: route.fulfill(
             json={
                 "state": "running",
                 "stage": "parts",
+                "previews": previews,
                 "completed": 13,
                 "total": 20,
                 "active": {"eye_white": 2, "brows": 0},
@@ -208,6 +259,11 @@ def run(page, url, out):
     detail = page.inner_text("#jobDetail")
     assert "13 / 20" in detail and "白目 2/3 回目" in detail
     assert "眉の保存済み候補を再検査中" in detail
+    page.wait_for_function("document.querySelector('#previewList img')?.naturalWidth > 0")
+    assert page.locator("#previewList li").all_text_contents() == ["前髪"]
+    previews.insert(0, "mouth_open")
+    page.wait_for_function("$('previewList').childElementCount === 2")
+    assert page.locator("#previewList li").all_text_contents() == ["開いた口", "前髪"]
     assert page.evaluate("$('creator').scrollWidth <= $('creator').clientWidth")
     assert not errors, errors
 

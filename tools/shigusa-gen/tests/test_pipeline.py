@@ -10,10 +10,18 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 from PIL import Image
-
-from shigusa_gen.check import check, check_part, check_variant, edit_region, find_shift
-from shigusa_gen.convert import convert, cut_chin, shoulders
+from shigusa_gen import head, turns
+from shigusa_gen.check import (
+    check,
+    check_part,
+    check_variant,
+    edit_region,
+    find_shift,
+    separate_brows,
+)
+from shigusa_gen.convert import convert, cut_chin, head_reference, shoulders
 from shigusa_gen.generate import MODEL, Generator, defects, parser
+from turn_fixture import front_parts, head_sheet
 
 
 def layer(*rectangles):
@@ -80,6 +88,28 @@ class Pipeline(unittest.TestCase):
             g.run()
             paid.assert_called_once()
 
+    def test_sparse_sclera_uses_both_irises_to_confirm_alignment(self):
+        white = layer((20, 50, 24, 20), (84, 50, 24, 20))
+        iris = layer((21, 50, 22, 20), (85, 50, 22, 20))[:, :, 3] > 0
+        # Just four narrow strips of white are exposed. A slightly different
+        # paint colour on the master makes the RGB search prefer nearby skin.
+        master = np.full_like(white, 255)
+        white[white[:, :, 3] > 0, :3] = 255
+        master[white[:, :, 3] > 0, :3] = 210
+        master[iris, :3] = 0
+        self.assertTrue(check_part(white, master, ~iris)["drifted"])
+        errors = defects(
+            "eye_white", white, master, completion=True, eyes=(~iris, iris)
+        )
+        self.assertEqual(errors, [])
+        # Only one eye is off by four pixels. A global average can hide it.
+        shifted = white.copy()
+        shifted[:, :64] = np.roll(shifted[:, :64], 4, axis=1)
+        errors = defects(
+            "eye_white", shifted, master, completion=True, eyes=(~iris, iris)
+        )
+        self.assertIn("drifted", errors)
+
     def test_new_source_skips_old_attempt(self):
         image = Image.fromarray(layer((20, 20, 40, 40)))
         image.save(self.root / "master.png")
@@ -137,6 +167,39 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(avatar["landmarks"]["faceWidth"], cols[-1] + 1 - cols[0])
         self.assertEqual(len(parts), 8)
 
+    def test_brows_are_separate_from_open_and_closed_lids(self):
+        brows = [(40, 26, 14, 3), (74, 26, 14, 3)]
+        lids = [(40, 37, 14, 2), (74, 37, 14, 2)]
+        parts = {
+            "face": layer((34, 10, 60, 72)),
+            "eye_white": layer((42, 38, 12, 6), (74, 38, 12, 6)),
+            "brows": layer(*brows),
+            "eye_line": layer(*brows, *lids),
+            "eye_closed": layer(brows[0], *lids),
+        }
+        for key, img in parts.items():
+            self.save(key, img)
+        self.assertEqual(separate_brows(parts), {"eye_line": 84, "eye_closed": 42})
+        for key in ("eye_line", "eye_closed"):
+            np.testing.assert_array_equal(parts[key], layer(*lids))
+        self.assertEqual(separate_brows(parts), {})
+        out = self.root / "out"
+        avatar = convert(self.root, out)
+        rects = {p["id"]: p["rect"] for p in avatar["parts"]}
+        for side in ("left", "right"):
+            brow = rects["brow_" + side]
+            for key in ("eye_line_", "eye_closed_"):
+                self.assertGreater(rects[key + side]["y"], brow["y"] + brow["h"])
+
+    def test_brow_cleanup_preserves_touching_lashes_and_isolated_eyes(self):
+        lids = layer((40, 30, 12, 4), (40, 40, 10, 2))
+        for brow in [layer((40, 28, 12, 3)), layer()]:
+            parts = {"brows": brow, "eye_line": lids.copy()}
+            self.assertEqual(separate_brows(parts), {})
+            np.testing.assert_array_equal(parts["eye_line"], lids)
+        single = layer((40, 30, 12, 4))
+        self.assertEqual(separate_brows({"brows": single, "eye_closed": single}), {})
+
     def test_human(self):
         for k, v in {
             "face": [(34, 10, 60, 72)],
@@ -157,17 +220,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(json.loads((out / "avatar.json").read_text()), avatar)
 
     def test_full_body_preserves_source_pixels_and_feet(self):
-        for key, rects in {
-            "face": [(120, 24, 48, 60)],
-            "eye_white": [(128, 46, 9, 5), (151, 46, 9, 5)],
-            "mouth_closed": [(139, 68, 10, 2)],
-            "torso": [(100, 92, 88, 176), (105, 260, 32, 232), (151, 260, 32, 232)],
-            "arms": [(74, 92, 23, 165), (191, 92, 23, 165)],
-        }.items():
-            image = np.zeros((512, 288, 4), np.uint8)
-            for x, y, w, h in rects:
-                image[y : y + h, x : x + w] = [206, 142, 95, 255]
-            self.save(key, image)
+        front_parts(self.root)
         out = self.root / "out"
         avatar = convert(self.root, out)
         self.assertEqual(avatar["canvas"], {"width": 288, "height": 512})
@@ -179,6 +232,113 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(preview.size, (288, 512))
             for point in [(144, 24), (74, 256), (213, 256), (105, 491), (182, 491)]:
                 self.assertEqual(preview.getpixel(point), (206, 142, 95, 255))
+
+        self.assertNotIn("portraitRig", avatar)
+        with self.assertRaises(FileNotFoundError):
+            convert(self.root, out, painted=True)
+        head_sheet().save(self.root / "parts/turn_head.png")
+        with Image.open(self.root / "parts/torso.png") as source:
+            image = np.array(source)
+        for side, value in [("left", 60), ("right", 160)]:
+            image[:, :, 0] = value
+            self.save(f"turn_torso_{side}", np.roll(image, 8, axis=1))
+        avatar = convert(self.root, out, painted=True)
+        self.assertEqual(avatar["portraitRig"], "keyed-v1")
+        rig = avatar["headTurn"]
+        self.assertGreater(len(rig["points"]), 36)
+        self.assertEqual(len(rig["eyeBounds"]), 2)
+        for side, eyes in enumerate(rig["eyeBounds"]):
+            for x, (left, right, top, bottom) in zip(rig["eyeX"], eyes):
+                point = next(
+                    p
+                    for p in rig["points"]
+                    if abs(p[0] - x) < 0.01 and abs(p[1] - rig["eyeY"]) < 0.01
+                )
+                u, v = point[2 + 2 * side : 4 + 2 * side]
+                self.assertTrue(left < u < right and top < v < bottom)
+        self.assertFalse(list((out / "parts").glob("turn_face_*")))
+        with Image.open(out / "parts/turn_head.png") as sheet:
+            self.assertEqual(sheet.size, (1536, 1024))
+            self.assertEqual(sheet.mode, "RGBA")
+        with Image.open(out / "parts/torso.png") as base:
+            for side, value in [("left", 60), ("right", 160)]:
+                with Image.open(out / "parts" / f"turn_torso_{side}.png") as key:
+                    self.assertEqual(base.size, key.size)
+                    self.assertEqual(
+                        base.getchannel("A").tobytes(), key.getchannel("A").tobytes()
+                    )
+                    pixels = np.asarray(key)
+                    legs = pixels[len(pixels) // 2 :]
+                    self.assertTrue((legs[:, :, 0][legs[:, :, 3] > 0] == value).all())
+
+    def test_turned_jacket_uses_one_placket_and_keeps_shoe_paint(self):
+        front = np.full((320, 100, 4), [40, 40, 40, 255], np.uint8)
+        front[150:, 42:58] = 0
+        front[10:125, 47:53, :3] = 235
+        # A different light direction, a displaced white placket and an
+        # exposed armhole in the generated three-quarter jacket.
+        side = front.copy()
+        side[:150, :, :3] = 52
+        side[10:125, 22:28, :3] = 235
+        side[15:75, 85:98, :3] = 190
+        side[270:, :, :3] = 105
+        fitted = np.asarray(turns.register(front, side))
+        np.testing.assert_array_equal(fitted[:, :, 3], front[:, :, 3])
+        self.assertGreater(fitted[100, 68, 0], 40)
+        for amount in (0.25, 0.5, 0.75, 1.0):
+            row = (1 - amount) * front[50, :, 0] + amount * fitted[50, :, 0]
+            np.testing.assert_array_equal(np.flatnonzero(row > 120), np.arange(47, 53))
+        self.assertEqual(fitted[290, 15, 0], 105)
+        self.assertEqual(fitted[290, 85, 0], 105)
+
+    def test_head_anchors_follow_painted_features(self):
+        front_parts(self.root)
+        ref = head_reference(self.root)
+        sheet = np.array(head_sheet())
+        initial, _ = head.fit(ref, sheet)
+        # Move just the left panel's eye pair down 12px, keeping the
+        # silhouette, the other panel and all frontal landmarks unchanged.
+        sheet[198:255, :384] = np.roll(sheet[198:255, :384], 12, axis=0)
+        moved, _ = head.fit(ref, sheet)
+        for before, after in zip(initial["eyeBounds"][0], moved["eyeBounds"][0]):
+            self.assertGreater(after[2] - before[2], 20)
+        self.assertEqual(initial["eyeBounds"][1], moved["eyeBounds"][1])
+        self.assertEqual(initial["eyeX"], moved["eyeX"])
+
+    def test_only_head_uses_landscape_request(self):
+        g = Generator(parser().parse_args(["--out", str(self.root)]))
+        g.client = Mock()
+        head_sheet().save(self.root / "ref.png")
+        image = Obj(data=(self.root / "ref.png").read_bytes())
+        g.client.models.generate_content.return_value = Obj(
+            usage_metadata=None, parts=[Obj(thought=False, inline_data=image)]
+        )
+        g.request("head", self.root / "ref.png", aspect_ratio="3:2")
+        g.request("torso", self.root / "ref.png")
+        configs = [
+            call.kwargs["config"].image_config
+            for call in g.client.models.generate_content.call_args_list
+        ]
+        self.assertEqual([config.aspect_ratio for config in configs], ["3:2", "9:16"])
+        self.assertEqual([config.image_size for config in configs], ["2K", "2K"])
+
+    def test_reject_invalid_head_sheets(self):
+        front_parts(self.root)
+        ref = head_reference(self.root)
+        sheet = np.array(head_sheet())
+        self.assertFalse(defects("turn_head", sheet, ref))
+        for bad in (
+            np.roll(sheet, 384, axis=1),
+            np.zeros_like(sheet),
+            np.full_like(sheet, 255),
+            sheet[:, :384],
+        ):
+            self.assertTrue(defects("turn_head", bad, ref))
+        no_mouth = sheet.copy()
+        no_mouth[340:352, 120:167] = sheet[330, 120]
+        self.assertTrue(defects("turn_head", no_mouth, ref))
+        sheet[:, 384:] = 0
+        self.assertTrue(defects("turn_head", sheet, ref))
 
     def test_full_body_generation(self):
         args = parser().parse_args(

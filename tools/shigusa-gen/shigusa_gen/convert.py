@@ -8,7 +8,8 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter, maximum_filter, minimum_filter
 
-from .check import full_body_canvas, read
+from . import head, turns
+from .check import full_body_canvas, read, separate_brows
 from .collar import fit_collar
 
 WIDTH, HEIGHT, PAD, SOLID = 960, 1280, 8, 24
@@ -174,6 +175,24 @@ def split_sleeves(torso, seams, cx):
     return sleeves
 
 
+def head_reference(work):
+    """Rebuild the same visible frontal features used by the portrait renderer."""
+    layers = {}
+    for key in (*head.LAYERS, "hair_back"):
+        path = work / "parts" / f"{key}.png"
+        if path.is_file() and box(image := read(path)):
+            layers[key] = image
+    if not {"face", "eye_white", "mouth_closed"} <= layers.keys():
+        raise head.InvalidHead("missing frontal face, eyes or mouth")
+    separate_brows(layers)
+    cx, eye = center(box(layers["eye_white"]))
+    mouth = center(box(layers["mouth_closed"]))[1]
+    chin = cut_chin(layers["face"], cx, mouth, eye)
+    left, _, right, _ = box(layers["face"])
+    top = min(box(layer)[1] for layer in layers.values())
+    return head.Front(layers, cx, eye, chin, right - left, top)
+
+
 def convert(
     work,
     to,
@@ -184,6 +203,7 @@ def convert(
     neck_offset=0,
     collar=None,
     sleeve_seams=None,
+    painted=False,
 ):
     human = preset == "human"
     mapping = HUMAN if human else CREATURE
@@ -197,8 +217,13 @@ def convert(
         raise ValueError(f"Missing layers: {sorted(missing)}")
     if len({v.shape for v in layers.values()}) != 1:
         raise ValueError("Layer size mismatch")
+    # Clean before scaling and cropping so the closed eye's pivot follows
+    # the lid, even when converting directly without a prior check.
+    separate_brows(layers)
     height, width = next(iter(layers.values())).shape[:2]
     full_body = human and full_body_canvas(width, height)
+    if painted and (not full_body or "torso" not in layers):
+        raise ValueError("45-degree layers require a full-body human with a torso")
     if not full_body:
         width, height = WIDTH, HEIGHT
     eyes = box(layers.get("eye_white", layers.get("iris")))
@@ -373,6 +398,15 @@ def convert(
             parts.append(part)
             patch = Image.fromarray(img[y:d, x:r])
             patch.save(to / part["image"])
+            if painted and key == "torso":
+                source = read(work / "parts" / f"{key}.png")
+                for side in ("left", "right"):
+                    filename = f"turn_{key}_{side}.png"
+                    turned = read(work / "parts" / filename)
+                    if errors := turns.defects(turned, source):
+                        raise ValueError(f"{filename}: {errors}")
+                    fitted = turns.register(img[y:d, x:r], turned)
+                    fitted.save(to / "parts" / filename)
             if role not in ("eye_closed", "mouth_open"):
                 preview.alpha_composite(patch, (x, y))
     avatar = {
@@ -392,6 +426,13 @@ def convert(
     if full_body and neck + 3 * f < bottom:
         # Let torso motion taper off below the hip (2.5 face widths from neck).
         tuning["fixedFromY"] = neck + 3 * f
+    if painted:
+        # Calibrate against the final projection, including any fitted layers.
+        front = head.Front(layers, cx, eye, chin, f, top)
+        calibration, sheet = head.fit(front, read(work / "parts/turn_head.png"))
+        sheet.save(to / "parts/turn_head.png")
+        avatar["portraitRig"] = "keyed-v1"
+        avatar["headTurn"] = calibration
     if tuning:
         avatar["tuning"] = tuning
     preview.save(to / "preview.png")
@@ -407,6 +448,11 @@ def main():
     p.add_argument("--to", type=Path, required=True)
     p.add_argument("--preset", choices=["human", "creature"], default="human")
     p.add_argument("--name")
+    p.add_argument(
+        "--painted",
+        action="store_true",
+        help="Use the two-view head sheet and both 45-degree torso layers",
+    )
     p.add_argument(
         "--sleeve-seams",
         type=int,

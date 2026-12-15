@@ -6,6 +6,7 @@ mod fit;
 pub mod frame;
 pub mod i420;
 pub mod params;
+mod portrait;
 pub mod raster;
 pub mod session;
 mod stride;

@@ -14,6 +14,7 @@ from google import genai
 from google.genai import types
 from PIL import Image
 
+from . import head, turns
 from .check import (
     CLEAR,
     EDITS,
@@ -27,6 +28,7 @@ from .check import (
     full_body_canvas,
     read,
 )
+from .convert import head_reference
 
 MODEL = "gemini-nano-banana-3"
 PRICES = {MODEL: (1.50, 7.50, 30.0)}
@@ -61,6 +63,14 @@ def eye_masks(parts, shape):
 
 
 def defects(key, img, ref=None, completion=None, area=None, limit=0.02, eyes=None):
+    if key == "turn_head":
+        try:
+            head.fit(ref, img)
+        except head.InvalidHead as exc:
+            return [str(exc)]
+        return []
+    if key in turns.TURNS:
+        return turns.defects(img, ref)
     if key == "master":
         return (
             []
@@ -84,7 +94,7 @@ def defects(key, img, ref=None, completion=None, area=None, limit=0.02, eyes=Non
             if v
         ]
     visible, iris = eyes if eyes is not None else (True, None)
-    r = check_part(img, ref, visible)
+    r = check_part(img, ref, visible, iris=iris)
     errors = [
         k
         for k, v in [
@@ -119,6 +129,8 @@ class Generator:
         if args.aspect_ratio is None:
             args.aspect_ratio = default_ratio(args)
         self.full_body = args.preset == "human" and args.aspect_ratio == FULL_BODY_RATIO
+        if "turns" in args.steps.split(",") and not self.full_body:
+            raise ValueError("45-degree layers require a full-body human")
         self.layers = PROMPTS["layers"][args.preset]
         self.only = set(args.only.split(",")) if args.only else set(self.layers)
         if self.only - self.layers.keys():
@@ -133,7 +145,7 @@ class Generator:
             ),
         )
 
-    def request(self, prompt, source):
+    def request(self, prompt, source, *, aspect_ratio=None):
         with self.lock:
             if self.client is None:
                 key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
@@ -153,8 +165,12 @@ class Generator:
                 0,
                 types.Part.from_bytes(data=source.read_bytes(), mime_type="image/png"),
             )
+        config = self.config
+        if aspect_ratio:
+            config = config.model_copy(deep=True)
+            config.image_config.aspect_ratio = aspect_ratio
         response = self.client.models.generate_content(
-            model=self.a.model, contents=contents, config=self.config
+            model=self.a.model, contents=contents, config=config
         )
         meta = response.usage_metadata
         images = sum(
@@ -229,8 +245,20 @@ class Generator:
 
     def make(self, key, path, prompt, source=None, **checks):
         if path.exists() and not self.a.force:
-            return True
-        if key in self.layers and source is not None and checks.get("ref") is not None:
+            if key not in turns.TURNS:
+                return True
+            if path.stat().st_mtime_ns >= source.stat().st_mtime_ns:
+                try:
+                    if not defects(key, read(path), **checks):
+                        return True
+                except (OSError, ValueError):
+                    pass
+            path.unlink()
+        if (
+            (key in self.layers or key in turns.TURNS)
+            and source is not None
+            and checks.get("ref") is not None
+        ):
             if key == "eye_white":
                 checks["eyes"] = eye_masks(path.parent, checks["ref"].shape[:2])
             if not self.a.force and self.reuse_part(key, path, source, checks):
@@ -239,7 +267,8 @@ class Generator:
             self.on_attempt(key, i + 1)
             print(key, "attempt", i + 1, flush=True)
             try:
-                im = self.request(prompt, source)
+                options = {"aspect_ratio": "3:2"} if key == "turn_head" else {}
+                im = self.request(prompt, source, **options)
             except PermissionError:
                 raise
             except Exception as e:  # noqa: BLE001 - isolate SDK and image errors per attempt
@@ -304,10 +333,34 @@ class Generator:
             for task in tasks.values():
                 task.result()
 
+    def make_turns(self, only=None):
+        folder = self.work / "parts"
+        missing = []
+        for key, (layer, side) in turns.TURNS.items():
+            if only is not None and key != only:
+                continue
+            if key == "turn_head":
+                ref = head_reference(self.work)
+                path = self.work / "head_reference.png"
+                ref.save_reference(path)
+                prompt = PROMPTS["turn_head"]
+            else:
+                path = folder / f"{layer}.png"
+                ref = read(path)
+                prompt = PROMPTS["turn"].format(
+                    target=self.layers[layer]["target"], side=side.upper()
+                )
+            if not self.make(key, folder / f"{key}.png", prompt, path, ref=ref):
+                missing.append(key)
+                # Do not spend on torso paintings if the head cannot be fitted.
+                if key == "turn_head":
+                    break
+        return missing
+
     def run(self):
         a = self.a
         steps = set(a.steps.split(","))
-        if steps - {"design", "master", "parts", "variants", "check"}:
+        if steps - {"design", "master", "parts", "variants", "check", "turns"}:
             raise ValueError("unknown --steps")
         for sub in ["attempts", "parts", "variants"]:
             (self.work / sub).mkdir(parents=True, exist_ok=True)
@@ -366,8 +419,12 @@ class Generator:
                     limit=a.max_changed,
                 ):
                     self.extract(name, path)
-        if "check" in steps:
-            check(self.work, a.preset)
+        if "check" in steps or "turns" in steps:
+            report = check(self.work, a.preset)
+            if "turns" in steps:
+                missing = report["missing_required"] or self.make_turns()
+                if missing:
+                    raise ValueError(f"Missing layers: {missing}")
 
 
 def parser():

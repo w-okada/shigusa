@@ -5,6 +5,11 @@ use crate::{
     params::*,
 };
 
+// Camera distance is measured in face widths.
+pub(crate) fn perspective(distance: f64) -> f64 {
+    1. / (1. + distance / 18.)
+}
+
 pub(crate) struct Stride {
     center: Point,
     shift: f64,
@@ -18,7 +23,11 @@ pub(crate) struct Stride {
 }
 
 impl Stride {
-    pub fn new(a: &Avatar, p: &Params, hip: Point) -> Option<Self> {
+    pub fn hip(a: &Avatar) -> Point {
+        let [x, y] = a.landmarks.body_pivot;
+        [x, y + crate::constants::HIP * a.landmarks.face_width]
+    }
+    pub fn new(a: &Avatar, p: &Params) -> Option<Self> {
         if p[LEG_L..].iter().all(|&v| v == 0.) || !a.can_walk() {
             return None;
         }
@@ -26,7 +35,7 @@ impl Stride {
         let lift = [p[KNEE_L], p[KNEE_R]];
         let swing = lift[0].max(lift[1]);
         Some(Self {
-            center: hip,
+            center: Self::hip(a),
             shift: p[SHIFT] * f * 0.23,
             rise: f * p[WALK_WEIGHT] * (0.17 * swing - 0.18),
             unit: f,
@@ -37,10 +46,18 @@ impl Stride {
             turn: p[WALK_TURN],
         })
     }
+    fn magnification(&self, z: f64) -> f64 {
+        perspective(self.distance - z / self.unit)
+    }
     fn project(&self, [x, y]: Point, z: f64) -> Point {
         let [cx, cy] = self.center;
-        let k = 1. / (1. + (self.distance - z / self.unit) / 18.);
+        let k = self.magnification(z);
         [cx + (x - cx) * k, cy + (y - cy) * k]
+    }
+    // Head and chest share the z=0 plane. The camera can follow this
+    // translation while keeping the same perspective as the leg mesh.
+    pub fn upper_motion(&self) -> (f64, Point) {
+        (self.magnification(0.), [self.shift, -self.rise])
     }
     pub fn upper(&self, part: &Part, side: usize, [mut x, mut y]: Point) -> Point {
         let f = self.unit;
@@ -67,7 +84,13 @@ impl Stride {
         self.project([x + self.shift, y - self.rise], z)
     }
     pub fn leg(&self, part: &Part, side: usize) -> LegPose {
-        self.solve(part.anchor, part.ankle_y.unwrap(), side, self.inset[side])
+        self.solve(
+            part.anchor,
+            part.ankle_y.unwrap(),
+            side,
+            self.inset[side],
+            self.lift[side],
+        )
     }
     pub fn joined(&self, rig: &crate::fit::JoinedLegs) -> [LegPose; 2] {
         let knee = (self.center[1] + rig.ankle) * 0.5;
@@ -78,14 +101,14 @@ impl Stride {
                 rig.ankle,
                 side,
                 self.inset[side].min(0.12),
+                self.lift[side] * rig.lift_scale,
             )
         })
     }
-    fn solve(&self, [kx, ky]: Point, ay: f64, side: usize, inset: f64) -> LegPose {
+    fn solve(&self, [kx, ky]: Point, ay: f64, side: usize, inset: f64, lift: f64) -> LegPose {
         let hip = self.center[1];
         let thigh = ky - hip;
         let shin = ay - ky;
-        let lift = self.lift[side];
         let foot_z = self.step[side] * self.unit;
         let foot_y = ay - self.unit * lift * 0.58;
         let dy = foot_y - (hip - self.rise);

@@ -20,10 +20,14 @@ test("WASM worker loads avatars, controls the renderer and switches AVF1 formats
   const hello = await client.connect();
   assert.equal(hello.character, "second");
   assert.equal(hello.view.preset, "portrait");
+  assert.equal(hello.hasPaintedViews, true);
+  assert.equal(hello.view.painted, true);
   assert.equal(hello.config.simd, false);
   assert.equal(hello.canWalk, true);
   assert.equal(hello.canWalkInPlace, true);
   assert.ok(hello.params.some(p => p.id === "legL"));
+  for (const id of ["headYaw", "bodyYaw"])
+    assert.equal(hello.params.find(p => p.id === id)?.maxDegrees, 45);
   const walking = new Promise(resolve => {
     const off = client.onWalk(event => {
       if (event.action === "walk") { off(); resolve(event); }
@@ -39,6 +43,8 @@ test("WASM worker loads avatars, controls the renderer and switches AVF1 formats
   client.setMode("manual");
   client.setMotion({ autoBlink: false, breath: false, sway: false });
   assert.throws(() => client.setView({ preset: "invalid" }), /preset/);
+  assert.throws(() => client.setView({ painted: "false" }), /painted/);
+  client.setView({ painted: false });
   client.setView({ preset: "portrait" });
   client.setView({ zoom: 1.3 });
   client.setPart(hello.parts[0].id, false);

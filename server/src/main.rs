@@ -3,7 +3,7 @@ use clap::{Parser, Subcommand};
 use shigusa::{
     animator::*,
     avatar::*,
-    deform::deform,
+    deform::{deform, deform_classic},
     frame::{DEFAULT_QUALITY, Encoder, Format, monotonic_us},
     params::*,
     raster::*,
@@ -91,7 +91,7 @@ fn assets(path: &Path) -> Result<Vec<Avatar>> {
         if !dir.join("avatar.json").is_file() {
             continue;
         }
-        match load(&dir) {
+        match load_for_viewer(&dir) {
             Ok(a) => {
                 eprintln!("{} ({}) {} parts", a.id, a.name, a.parts.len());
                 cast.push(a)
@@ -143,9 +143,14 @@ fn bench(
     for _ in 0..frames {
         let start = Instant::now();
         let timestamp_us = monotonic_us()?;
-        let poses = deform(a, &m.step(1. / 30.));
+        let values = m.step(1. / 30.);
+        let poses = if a.has_portrait_rig() {
+            deform(a, &values)
+        } else {
+            deform_classic(a, &values)
+        };
         let t1 = Instant::now();
-        let rgba = render(a, &poses, &[], s);
+        let rgba = render_animated(a, &values, &poses, &[], s);
         let t2 = Instant::now();
         bytes += encoder
             .encode(&rgba, s.width, s.height, format, quality, timestamp_us)?
@@ -246,7 +251,12 @@ fn main() -> Result<()> {
                 error: max_error.clamp(0., 4.),
                 ..Settings::default()
             };
-            let frame = render(a, &deform(a, &values), &[], settings);
+            let poses = if a.has_portrait_rig() {
+                deform(a, &values)
+            } else {
+                deform_classic(a, &values)
+            };
+            let frame = render_animated(a, &values, &poses, &[], settings);
             save(&out, width, height, &frame)?;
         }
         Command::Bench {

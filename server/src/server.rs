@@ -110,10 +110,8 @@ fn stream(
     wake: mpsc::Sender<()>,
 ) -> anyhow::Result<()> {
     let mut encoder = Encoder::new()?;
-    let mut session = Session {
-        format,
-        ..Session::new(&cast.read().unwrap()[0])
-    };
+    let mut session = Session::new(&cast.read().unwrap()[0]);
+    session.format = format;
     let mut announced = 0;
     let mut last_walk = "stop";
     let mut deadline = Instant::now();
@@ -268,6 +266,10 @@ fn viewer_addresses(bound: SocketAddr) -> Vec<SocketAddr> {
     addresses
 }
 
+fn javascript(script: &'static str) -> impl axum::response::IntoResponse {
+    ([("content-type", "text/javascript")], script)
+}
+
 pub async fn serve(
     cast: Vec<Avatar>,
     addr: SocketAddr,
@@ -278,13 +280,16 @@ pub async fn serve(
     let app = Router::new()
         .route("/ws", get(upgrade))
         .route(
+            "/player.js",
+            get(|| async { javascript(include_str!("../static/player.js")) }),
+        )
+        .route(
+            "/panes.js",
+            get(|| async { javascript(include_str!("../static/panes.js")) }),
+        )
+        .route(
             "/transfer.js",
-            get(|| async {
-                (
-                    [("content-type", "text/javascript")],
-                    include_str!("../static/transfer.js"),
-                )
-            }),
+            get(|| async { javascript(include_str!("../static/transfer.js")) }),
         )
         .route(
             "/generation.css",
@@ -297,12 +302,11 @@ pub async fn serve(
         )
         .route(
             "/generation.js",
-            get(|| async {
-                (
-                    [("content-type", "text/javascript")],
-                    include_str!("../static/generation.js"),
-                )
-            }),
+            get(|| async { javascript(include_str!("../static/generation.js")) }),
+        )
+        .route(
+            "/quality.js",
+            get(|| async { javascript(include_str!("../static/quality.js")) }),
         )
         .fallback(|| async { Html(include_str!("../static/index.html")) })
         .with_state(cast.clone())

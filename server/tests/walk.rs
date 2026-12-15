@@ -294,14 +294,13 @@ fn portrait_offers_in_place_motion_without_leg_controls() {
     assert_eq!(s.step(&cast, 0.4)[0].vertices, rest[0].vertices);
 }
 
-#[test]
-fn combined_artwork_needs_two_separated_legs() {
+fn combined_artwork(split_height: usize, cut: bool) -> Avatar {
     let (_, path) = common::fixture();
     let file = path.join("avatar.json");
     let mut data: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     data["canvas"]["height"] = 2400.into();
-    data["content"] = serde_json::json!({"top":48,"bottom":2300,"cut":false});
+    data["content"] = serde_json::json!({"top":48,"bottom":2300,"cut":cut});
     data["tuning"] = serde_json::json!({"fixedFromY":1250});
     let torso = data["parts"]
         .as_array_mut()
@@ -313,14 +312,23 @@ fn combined_artwork_needs_two_separated_legs() {
     std::fs::write(file, data.to_string()).unwrap();
     let image = path.join("parts/torso.png");
     let mut pixels = vec![0xffffffff; 400 * 1824];
-    save(&image, 400, 1824, &pixels).unwrap();
-    assert!(!load(&path).unwrap().can_walk());
-    for row in pixels.chunks_exact_mut(400).skip(1100) {
+    for row in pixels.chunks_exact_mut(400).rev().take(split_height) {
         row[160..240].fill(0);
     }
     save(&image, 400, 1824, &pixels).unwrap();
     let a = load(&path).unwrap();
     std::fs::remove_dir_all(path).unwrap();
+    a
+}
+
+#[test]
+fn combined_artwork_needs_two_separated_legs() {
+    assert!(!combined_artwork(0, false).can_walk());
+    assert!(!combined_artwork(180, false).can_walk());
+    let cropped = combined_artwork(264, true);
+    assert!(!cropped.can_walk());
+    assert!(cropped.can_walk_in_place());
+    let a = combined_artwork(724, false);
     assert!(a.can_walk());
     let i = a.parts.iter().position(|p| p.role == Role::Torso).unwrap();
     let torso = &a.parts[i];
@@ -333,6 +341,40 @@ fn combined_artwork_needs_two_separated_legs() {
                 assert!(pose[i].vertices[j][1] < q[1] - 90.);
             } else {
                 near(pose[i].vertices[j], *q);
+            }
+        }
+    }
+}
+
+#[test]
+fn long_skirt_allows_short_steps_with_independent_feet() {
+    // 1.1 face widths of separated artwork below the hem, including the shoes.
+    let a = combined_artwork(264, false);
+    let i = a.parts.iter().position(|p| p.role == Role::Torso).unwrap();
+    let torso = &a.parts[i];
+    let mut session = Session::new(&a);
+    let cast = std::slice::from_ref(&a);
+    for action in ["walk", "forward", "reset"] {
+        let message = serde_json::json!({"type":"walk", "action":action});
+        assert_eq!(session.apply(&message.to_string(), cast), Some(false));
+    }
+    for side in [0, 1] {
+        let mut p = DEFAULT;
+        p[KNEE_L + side] = 1.;
+        let pose = deform(&a, &p);
+        // The fabric follows the knee above the hem. No row should fold
+        // over the next as the exposed shin shortens.
+        let vertices = &pose[i].vertices;
+        for (a, b) in vertices.iter().zip(&vertices[torso.mesh.cols + 1..]) {
+            assert!(a[1] < b[1]);
+        }
+        for (&q, &v) in torso.grid.iter().zip(vertices) {
+            if q[1] > 2290. {
+                if usize::from(q[0] >= 480.) == side {
+                    assert!((40.0..90.0).contains(&(q[1] - v[1])));
+                } else {
+                    near(v, q);
+                }
             }
         }
     }

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from scipy.ndimage import binary_dilation, find_objects, label
 
 PROMPTS = json.loads(Path(__file__).with_name("prompts.json").read_text())
 FULL_BODY_RATIO = "9:16"
@@ -81,12 +82,72 @@ def region(mask, px, py):
     ]
 
 
-def check_part(image, ref, visible=True):
+def separate_brows(parts):
+    """Remove copies of the moving brows from the in-memory eye layers."""
+    if "brows" not in parts:
+        return {}
+    brows = parts["brows"][:, :, 3] >= 24
+    removed = {}
+    for key in ("eye_line", "eye_closed"):
+        if key not in parts:
+            continue
+        ink = parts[key][:, :, 3] >= 24
+        if not (ink & brows).any():
+            continue
+        area = region(ink, 2, 2)
+        eye = ink[area]
+        labels, _ = label(eye, np.ones((3, 3), bool))
+        copies = np.zeros_like(eye)
+        for i, (rows, cols) in enumerate(find_objects(labels), 1):
+            component = labels[rows, cols] == i
+            # Require a separate eyelid below this stroke in the same eye.
+            # A lash touching a low brow must not be erased.
+            if not eye[rows.stop :, cols].any() or component.sum() < 8:
+                continue
+            if mean(brows[area][rows, cols][component]) >= 0.8:
+                copies[rows, cols] |= component
+        if copies.any():
+            # Include the faint antialiased fringe, preserving other strokes.
+            fringe = binary_dilation(copies, iterations=2) & ~eye
+            parts[key][area][copies | fringe] = 0
+            removed[key] = int(copies.sum())
+    return removed
+
+
+def eyes_aligned(white, iris, tolerance):
+    """Check both eyes independently when almost all of the sclera is hidden."""
+    iy, ix = np.nonzero(iris)
+    wy, wx = np.nonzero(white)
+    if not len(ix) or not len(wx):
+        return False
+    mid = (ix.min() + ix.max()) / 2
+    if np.any(np.abs(ix - mid) < 1):
+        return False  # No clear separation between two irises.
+    for left in (True, False):
+        i = (ix < mid) == left
+        w = (wx < mid) == left
+        if not i.any() or not w.any():
+            return False
+        if white[iy[i], ix[i]].mean() < 0.5:
+            return False
+        if (
+            max(
+                abs(ix[i].mean() - wx[w].mean()),
+                abs(iy[i].mean() - wy[w].mean()),
+            )
+            > tolerance
+        ):
+            return False
+    return True
+
+
+def check_part(image, ref, visible=True, *, iris=None):
     image, ref = unit_image(image), unit_image(ref)
     a = image[:, :, 3]
     solid = a > SOLID
     mask = (a > OPAQUE) & visible
-    if mask.sum() < 120:
+    min_samples = 120
+    if mask.sum() < min_samples:
         mask = solid & visible
     r = find_shift(image, ref, mask)
     mismatch = 0.0
@@ -103,6 +164,16 @@ def check_part(image, ref, visible=True):
         mismatch=mismatch,
         drifted=drifted(r),
     )
+    # A few exposed pixels can match nearby skin better than the eye. Only
+    # override the RGB shift if the eye geometry independently confirms it.
+    if (
+        iris is not None
+        and r["drifted"]
+        and r["pixels"] < min_samples
+        and r["pixels"] <= 0.1 * r["solid_pixels"]
+        and eyes_aligned(solid, iris, r["unit"])
+    ):
+        r["drifted"] = False
     return r
 
 
@@ -134,7 +205,12 @@ def check(work, preset="human"):
     layers = PROMPTS["layers"][preset]
     master = read(work / "master.png")
     h, w = master.shape[:2]
-    parts = {p.stem: read(p) for p in (work / "parts").glob("*.png")}
+    # Side layers are checked against their own frontal source by the turn stage.
+    parts = {
+        p.stem: read(p)
+        for p in (work / "parts").glob("*.png")
+        if not p.stem.startswith("turn_")
+    }
     variants = {
         p.stem: read(p) for p in (work / "variants").glob("*.png") if p.stem in EDITS
     }
@@ -143,10 +219,16 @@ def check(work, preset="human"):
             raise ValueError(f"{key}: expected {w}x{h}")
     missing = [k for k, l in layers.items() if l["required"] and k not in parts]
     report = {"size": [w, h], "parts": {}, "variants": {}, "missing_required": missing}
+    if removed := separate_brows(parts):
+        report["duplicate_brow_pixels"] = removed
+        print("removed duplicate brows", removed)
     order = [k for k, l in layers.items() if k in parts and l["source"] == "master"]
     visible = np.ones((h, w), bool)
     for key in reversed(order):
-        report["parts"][key] = check_part(parts[key], master, visible)
+        iris = None
+        if key == "eye_white" and "iris" in parts:
+            iris = parts["iris"][:, :, 3] > SOLID * 255
+        report["parts"][key] = check_part(parts[key], master, visible, iris=iris)
         visible &= parts[key][:, :, 3] < CLEAR * 255
     for key, l in layers.items():
         if key in parts and l["source"] in variants:

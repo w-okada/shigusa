@@ -12,7 +12,14 @@ export interface VideoConfig {
 }
 
 export type ViewPreset = "full" | "portrait" | "face";
-export interface View { preset?: ViewPreset; zoom: number; panX: number; panY: number }
+export interface View {
+  preset?: ViewPreset;
+  /** Defaults to hasPaintedViews. Unsupported characters always use classic turns (up to ±21°). */
+  painted?: boolean;
+  zoom: number;
+  panX: number;
+  panY: number;
+}
 export function isViewPreset(value: unknown): value is ViewPreset {
   return value === "full" || value === "portrait" || value === "face";
 }
@@ -31,8 +38,9 @@ export interface Hello {
   character: string;
   characters: readonly { id: string; name: string }[];
   canvas: readonly [number, number];
+  hasPaintedViews?: boolean;
   parts: readonly { id: string; visible: boolean }[];
-  params: readonly { id: string; min: number; max: number; default: number }[];
+  params: readonly { id: string; min: number; max: number; default: number; maxDegrees?: number }[];
   /** Resting ear positions by expression, screen left then right. */
   earPoses?: Readonly<Record<string, readonly [number, number]>>;
   expressions: readonly string[];
@@ -126,13 +134,16 @@ export function parseEvent(text: string): Hello | WalkEvent | Stats | undefined 
           Array.isArray(msg.parts) && msg.parts.every(p =>
             object(p) && typeof p.id === "string" && typeof p.visible === "boolean") &&
           Array.isArray(msg.params) && msg.params.every(p =>
-            object(p) && typeof p.id === "string" && numbers(p, "min", "max", "default")) &&
+            object(p) && typeof p.id === "string" && numbers(p, "min", "max", "default") &&
+            (p.maxDegrees === undefined || numbers(p, "maxDegrees"))) &&
           (msg.earPoses === undefined || (object(msg.earPoses) && !Array.isArray(msg.earPoses) &&
             Object.values(msg.earPoses).every(pair => Array.isArray(pair) && pair.length === 2 &&
               pair.every(v => Number.isFinite(v) && Math.abs(v) <= 1)))) &&
           Array.isArray(msg.canvas) && msg.canvas.length === 2 && msg.canvas.every(Number.isFinite) &&
           strings(msg.expressions) && strings(msg.mouthShapes) && Number.isFinite(msg.cores) &&
           object(msg.view) && numbers(msg.view, "zoom", "panX", "panY") &&
+          (msg.hasPaintedViews === undefined || typeof msg.hasPaintedViews === "boolean") &&
+          (msg.view.painted === undefined || typeof msg.view.painted === "boolean") &&
           (msg.view.preset === undefined || isViewPreset(msg.view.preset)) &&
           object(msg.config) && numbers(msg.config, "width", "height", "fps", "threads", "maxError", "jpegQuality") &&
           typeof msg.config.simd === "boolean" && (msg.config.format === "jpeg" || msg.config.format === "i420")) {

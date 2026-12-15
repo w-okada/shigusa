@@ -108,13 +108,15 @@ pub extern "C" fn hello() -> u32 {
 pub extern "C" fn control() -> u32 {
     run(|e| {
         let session = e.session.as_mut().context("Not started")?;
-        session
+        let announce = session
             .apply(str::from_utf8(&e.input)?, &e.cast)
             .context("Invalid control")?;
         ensure!(
             !session.settings.simd && session.settings.threads == 1,
             "Invalid WASM settings"
         );
+        e.output.clear();
+        e.output.push(u8::from(announce));
         Ok(())
     })
 }

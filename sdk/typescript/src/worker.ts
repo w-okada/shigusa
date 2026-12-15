@@ -56,9 +56,23 @@ function result(ok: number) {
 
 async function load(id: string, directory: string) {
   const manifest = await read(new URL("avatar.json", directory));
-  const { parts } = JSON.parse(decoder.decode(manifest));
+  const avatar = JSON.parse(decoder.decode(manifest));
+  const { parts, portraitRig } = avatar;
   if (!Array.isArray(parts)) throw new Error("Invalid avatar.json parts");
   const images = new Set<string>();
+  if (portraitRig === "ito-v1" || portraitRig === "ito-v2") {
+    images.add("preview.png").add("parts/turn_left.png").add("parts/turn_right.png");
+  }
+  if (portraitRig === "ito-v2") {
+    images.add("parts/turn_full_left.png").add("parts/turn_full_right.png");
+  }
+  if (portraitRig === "layers-v1" || portraitRig === "keyed-v1") {
+    if (portraitRig === "keyed-v1") images.add("parts/turn_head.png");
+    for (const layer of portraitRig === "keyed-v1" ? ["torso"] : ["face", "torso"])
+      for (const side of ["left", "right"])
+        images.add(`parts/turn_${layer}_${side}.png`);
+  }
+  const turns = new Set(images);
   for (const part of parts) {
     const name = part.image;
     if (typeof name !== "string" || !name || name.includes("..") ||
@@ -66,12 +80,23 @@ async function load(id: string, directory: string) {
       throw new Error("Invalid image path");
     }
     images.add(name);
+    turns.delete(name);
   }
   await Promise.all(Array.from(images, async name => {
-    input(name, await read(new URL(name, directory)));
+    let bytes;
+    try {
+      bytes = await read(new URL(name, directory));
+    } catch (error) {
+      const missing = (error as NodeJS.ErrnoException).code === "ENOENT" ||
+        (error instanceof Error && error.message.startsWith("HTTP 404 "));
+      if (!turns.has(name) || !missing) throw error;
+      delete avatar.portraitRig;
+      return;
+    }
+    input(name, bytes);
     result(engine.texture());
   }));
-  input(id, manifest);
+  input(id, avatar.portraitRig === portraitRig ? manifest : encoder.encode(JSON.stringify(avatar)));
   result(engine.avatar());
 }
 
@@ -95,7 +120,7 @@ function announce(notify: boolean) {
 
 function control(text: string) {
   input(text);
-  result(engine.control());
+  return result(engine.control())[0] === 1;
 }
 
 async function start(init: Init) {
@@ -160,10 +185,10 @@ function receive(message: Init | string | null) {
   if (message === null) { busy = false; return; }
   if (typeof message !== "string") { void start(message).catch(fail); return; }
   try {
-    control(message);
+    const notify = control(message);
     const { type } = JSON.parse(message);
+    if (notify || type === "config") announce(notify);
     if (type === "character" || type === "config") {
-      announce(type === "character");
       if (type === "character") action = "";
       stats = resetStats();
       clearTimeout(timer);

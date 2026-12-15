@@ -127,6 +127,8 @@ pub struct Tuning {
     pub fixed_from_y: Option<f64>,
     pub yaw_degrees: f64,
     pub yaw_height: f64,
+    /// Override the dome depth for the frontal-only, ±21° projection.
+    pub classic_yaw_height: Option<f64>,
     pub eye_gap: [f64; 2],
     pub mouth_gap: [f64; 2],
     pub lip_curve: f64,
@@ -138,13 +140,19 @@ pub struct Tuning {
     pub gaze_x: f64,
     pub gaze_y: f64,
 }
+impl Tuning {
+    pub(crate) fn classic_yaw_degrees(&self) -> f64 {
+        self.yaw_degrees.min(crate::constants::CLASSIC_YAW_DEGREES)
+    }
+}
 impl Default for Tuning {
     fn default() -> Self {
         Self {
             walk_inset_scale: 1.,
             fixed_from_y: None,
-            yaw_degrees: 21.,
-            yaw_height: 0.55,
+            yaw_degrees: crate::constants::MAX_YAW_DEGREES,
+            yaw_height: crate::constants::DEFAULT_YAW_HEIGHT,
+            classic_yaw_height: None,
             eye_gap: [0.18, 0.85],
             mouth_gap: [0.12, 0.88],
             lip_curve: 0.,
@@ -189,6 +197,8 @@ pub struct Part {
     #[serde(skip)]
     pub levels: Vec<Level>,
     #[serde(skip)]
+    pub(crate) turns: Option<[Vec<Level>; 2]>,
+    #[serde(skip)]
     pub grid: Vec<Point>,
     #[serde(skip)]
     pub uv: Vec<[f32; 2]>,
@@ -198,6 +208,12 @@ pub struct Part {
     pub(crate) collar_y: Vec<f64>,
     #[serde(skip)]
     pub(crate) joined: Option<crate::fit::JoinedLegs>,
+}
+impl Part {
+    /// Oblique textures in left, right order at their original resolution.
+    pub fn turn_images(&self) -> Option<[&Level; 2]> {
+        self.turns.as_ref().map(|pair| [&pair[0][0], &pair[1][0]])
+    }
 }
 fn unset() -> f64 {
     f64::NAN
@@ -219,9 +235,18 @@ pub struct Avatar {
     #[serde(skip)]
     pub cat_ears: bool,
     #[serde(skip)]
+    pub(crate) join_temples: bool,
+    #[serde(skip)]
     pub id: String,
+    #[serde(skip)]
+    pub(crate) keyed: Option<Box<crate::portrait::keyed::Head>>,
+    #[serde(skip)]
+    pub(crate) portrait: Option<Box<crate::portrait::Portrait>>,
 }
 impl Avatar {
+    pub fn has_portrait_rig(&self) -> bool {
+        self.portrait.is_some() || self.parts.iter().any(|p| p.turns.is_some())
+    }
     pub fn can_walk(&self) -> bool {
         self.parts.iter().any(|p| p.joined.is_some())
             || [Side::Left, Side::Right]
@@ -245,13 +270,64 @@ pub fn load(dir: &Path) -> Result<Avatar> {
     load_bytes(&id, &bytes, |name| Ok(fs::read(dir.join(name))?))
 }
 
+/// Extra files required in addition to the ordinary frontal layers.
+pub fn turn_files(rig: Option<&str>) -> &'static [&'static str] {
+    match rig {
+        Some("ito-v1") => &["preview.png", "parts/turn_left.png", "parts/turn_right.png"],
+        Some("ito-v2") => &[
+            "preview.png",
+            "parts/turn_left.png",
+            "parts/turn_right.png",
+            "parts/turn_full_left.png",
+            "parts/turn_full_right.png",
+        ],
+        Some("keyed-v1") => &[
+            "parts/turn_head.png",
+            "parts/turn_torso_left.png",
+            "parts/turn_torso_right.png",
+        ],
+        Some("layers-v1") => &[
+            "parts/turn_face_left.png",
+            "parts/turn_face_right.png",
+            "parts/turn_torso_left.png",
+            "parts/turn_torso_right.png",
+        ],
+        _ => &[],
+    }
+}
+
+/// Tolerate an incomplete local installation at startup. Generation and ZIP
+/// imports use strict loading, so they never publish a partial set of turns.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn load_for_viewer(dir: &Path) -> Result<Avatar> {
+    let mut raw: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("avatar.json"))?)?;
+    let id = dir.file_name().context("directory name")?.to_string_lossy();
+    if let Some(missing) = turn_files(raw["portraitRig"].as_str())
+        .iter()
+        .find(|name| !dir.join(name).is_file())
+    {
+        eprintln!("{id}: missing {missing}, using frontal artwork");
+        raw.as_object_mut()
+            .context("avatar.json")?
+            .remove("portraitRig");
+    }
+    load_manifest(&id, raw, |name| Ok(fs::read(dir.join(name))?))
+}
+
 /// Decode a manifest and its referenced PNG files from any storage backend.
 pub fn load_bytes(
     id: &str,
     bytes: &[u8],
+    read: impl FnMut(&str) -> Result<Vec<u8>>,
+) -> Result<Avatar> {
+    load_manifest(id, serde_json::from_slice(bytes)?, read)
+}
+
+fn load_manifest(
+    id: &str,
+    raw: serde_json::Value,
     mut read: impl FnMut(&str) -> Result<Vec<u8>>,
 ) -> Result<Avatar> {
-    let raw: serde_json::Value = serde_json::from_slice(bytes)?;
     let mut a: Avatar = serde_path_to_error::deserialize(&raw).map_err(|e| {
         let path = e.path().to_string();
         let id = path
@@ -276,10 +352,17 @@ pub fn load_bytes(
     }
     ensure!((-1. ..=1.).contains(&a.tuning.lip_curve), "tuning.lipCurve");
     ensure!((0. ..=1.).contains(&a.tuning.lip_line), "tuning.lipLine");
+    // Older avatars could request a larger turn. Keep them loadable and
+    // advertise the effective limit to controllers.
+    ensure!(a.tuning.yaw_degrees >= 0., "tuning.yawDegrees");
+    a.tuning.yaw_degrees = a.tuning.yaw_degrees.min(crate::constants::MAX_YAW_DEGREES);
     ensure!(
         (0. ..=1.).contains(&a.tuning.yaw_height),
         "tuning.yawHeight"
     );
+    if let Some(height) = a.tuning.classic_yaw_height {
+        ensure!((0. ..=1.).contains(&height), "tuning.classicYawHeight");
+    }
     if let Some(y) = a.tuning.fixed_from_y {
         ensure!(
             y > a.landmarks.body_pivot[1] + crate::constants::HIP * a.landmarks.face_width
@@ -298,7 +381,9 @@ pub fn load_bytes(
         && a.parts
             .iter()
             .any(|p| p.role == MouthClosed && p.rect.h > p.rect.w * 0.2);
-    let combined = a.tuning.fixed_from_y.is_some() && !a.parts.iter().any(|p| p.role == Leg);
+    let combined = a.tuning.fixed_from_y.is_some()
+        && !a.content.as_ref().is_some_and(|c| c.cut)
+        && !a.parts.iter().any(|p| p.role == Leg);
     let mut ids = HashMap::new();
     let mut head = false;
     for (i, p) in a.parts.iter_mut().enumerate() {
@@ -374,7 +459,7 @@ pub fn load_bytes(
         }
         let Mesh { cols, rows } = p.mesh;
         p.levels = read(&p.image)
-            .and_then(|data| texture(&data, p.mesh))
+            .and_then(|data| texture(&data, p.mesh, None))
             .with_context(|| format!("{id} image {}", p.image))?;
         if combined && p.role == Torso {
             let f = a.landmarks.face_width;
@@ -393,16 +478,92 @@ pub fn load_bytes(
     }
     ensure!(head, "parts.role: missing head");
     crate::fit::fit(&mut a, painted_lips);
+    // Keep explicit depths from older manifests, including yawHeight: 0.55.
+    if a.join_temples && raw["tuning"].get("yawHeight").is_none() {
+        a.tuning.classic_yaw_height.get_or_insert(0.45);
+    }
+    let keyed = raw["portraitRig"] == "keyed-v1";
+    if keyed || raw["portraitRig"] == "layers-v1" {
+        // A keyed head replaces the face pair, leaving the torso independent.
+        for (role, key) in [(Head, "face"), (Torso, "torso")] {
+            if keyed && role == Head {
+                continue;
+            }
+            let part = a
+                .parts
+                .iter_mut()
+                .find(|p| p.role == role)
+                .with_context(|| format!("missing {key} for painted views"))?;
+            let base = &part.levels[0];
+            let mut layer = |side| {
+                let path = format!("parts/turn_{key}_{side}.png");
+                let outline = (role == Head).then_some(base);
+                let levels = texture(&read(&path)?, part.mesh, outline)?;
+                let image = &levels[0];
+                ensure!(
+                    image.width == base.width
+                        && image.height == base.height
+                        && image.occupied.contains(&true),
+                    "invalid {path}"
+                );
+                Ok::<_, anyhow::Error>(levels)
+            };
+            part.turns = Some([layer("left")?, layer("right")?]);
+        }
+        if keyed {
+            a.keyed = Some(Box::new(crate::portrait::keyed::Head::load(
+                &a,
+                &raw["headTurn"],
+                &read("parts/turn_head.png")?,
+            )?));
+        }
+    } else if let Some(rig) = raw.get("portraitRig") {
+        ensure!(rig == "ito-v1" || rig == "ito-v2", "unknown portraitRig");
+        a.portrait = Some(Box::new(crate::portrait::Portrait::load(
+            &a,
+            rig == "ito-v2",
+            read,
+        )?));
+    }
     Ok(a)
 }
 
+#[derive(Clone)]
 pub struct Level {
     pub width: usize,
     pub height: usize,
     pub pixels: Vec<u32>,
     pub occupied: Vec<bool>,
 }
-fn texture(bytes: &[u8], mesh: Mesh) -> Result<Vec<Level>> {
+
+// The generator samples the side painting row by row onto the frontal
+// alpha mask. Keep the original ink at that boundary so resampling errors
+// don't produce a jagged jaw. Feather only the color, before mipmapping.
+fn preserve_face_outline(front: &Level, side: &mut [u32]) {
+    let w = front.width;
+    let margin = (w / 24).max(1);
+    for (row, dst) in front
+        .pixels
+        .chunks_exact(w + 1)
+        .zip(side.chunks_exact_mut(w))
+    {
+        let src = &row[..w];
+        let solid = |p: &u32| p >> 24 >= 64;
+        let (Some(left), Some(right)) = (src.iter().position(solid), src.iter().rposition(solid))
+        else {
+            continue;
+        };
+        for (x, pixel) in dst.iter_mut().enumerate() {
+            let d = x.saturating_sub(left).min(right.saturating_sub(x));
+            if d < 2 * margin && src[x] >> 24 == *pixel >> 24 {
+                let weight = d.saturating_sub(margin) * 256 / margin;
+                *pixel = crate::raster::mix(src[x], *pixel, weight as u32);
+            }
+        }
+    }
+}
+
+fn texture(bytes: &[u8], mesh: Mesh, outline: Option<&Level>) -> Result<Vec<Level>> {
     let mut decoder = png::Decoder::new(bytes);
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info()?;
@@ -424,6 +585,9 @@ fn texture(bytes: &[u8], mesh: Mesh) -> Result<Vec<Level>> {
             u32::from_le_bytes([mul(r), mul(g), mul(b), a])
         })
         .collect();
+    if let Some(front) = outline.filter(|front| (front.width, front.height) == (w, h)) {
+        preserve_face_outline(front, &mut pixels);
+    }
     let mut levels = Vec::new();
     loop {
         let mut padded = Vec::with_capacity((w + 1) * (h + 1));

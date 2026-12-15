@@ -30,6 +30,18 @@ def copy_characters(root, directory, characters):
 
         manifest = json.loads(copy(base / "avatar.json").read_text(encoding="utf-8"))
         copy(base / "preview.png")
+        if manifest.get("portraitRig") in ("ito-v1", "ito-v2"):
+            for side in ("left", "right"):
+                copy(base / "parts" / f"turn_{side}.png")
+                if manifest["portraitRig"] == "ito-v2":
+                    copy(base / "parts" / f"turn_full_{side}.png")
+        if manifest.get("portraitRig") in ("layers-v1", "keyed-v1"):
+            keyed = manifest["portraitRig"] == "keyed-v1"
+            if keyed:
+                copy(base / "parts" / "turn_head.png")
+            for layer in (("torso",) if keyed else ("face", "torso")):
+                for side in ("left", "right"):
+                    copy(base / "parts" / f"turn_{layer}_{side}.png")
         if not manifest.get("parts"):
             raise ValueError(f"{key}: empty avatar")
         for part in manifest["parts"]:

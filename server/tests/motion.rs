@@ -394,6 +394,8 @@ fn faces_show_one_variant_throughout_blinks_and_speech() {
         for n in 0..=100 {
             let mut p = DEFAULT;
             p[MOUTH_OPEN] = n as f64 / 100.;
+            p[HEAD_YAW] = 2. * p[MOUTH_OPEN] - 1.;
+            p[BODY_YAW] = -p[HEAD_YAW];
             p[EYE_OPEN_L] = p[MOUTH_OPEN];
             p[BLINK] = 1. - p[MOUTH_OPEN];
             let poses = deform(&a, &p);
@@ -552,4 +554,82 @@ fn painted_lips_keep_their_thickness_during_small_openings() {
             "opening={open} height={h} rest={rest}"
         );
     }
+}
+
+#[test]
+fn head_and_chest_turn_independently_at_the_limits() {
+    use Role::*;
+    let a = avatar();
+    let index = |r, side| {
+        a.parts
+            .iter()
+            .position(|p| p.role == r && p.side == side)
+            .unwrap()
+    };
+    let torso = index(Torso, Side::None);
+    let width = |p: &Pose, i: usize| p.vertices[a.parts[i].mesh.cols][0] - p.vertices[0][0];
+    for sign in [-1., 1.] {
+        let mut p = DEFAULT;
+        p[BODY_YAW] = -sign;
+        let chest = deform(&a, &p);
+        assert!(width(&chest[torso], torso) < 0.9 * a.parts[torso].rect.w);
+        p[HEAD_YAW] = sign;
+        let both = deform(&a, &p);
+        assert_eq!(both[torso].vertices, chest[torso].vertices);
+        for side in [Side::Left, Side::Right] {
+            let far = (side == Side::Right) == (sign > 0.);
+            for role in [EyeWhite, EyeClosed, Iris, EyeLine, Brow] {
+                let i = index(role, side);
+                let ratio = width(&both[i], i) / width(&chest[i], i);
+                let range = if far { 0.4..0.7 } else { 0.85..1. };
+                assert!(range.contains(&ratio), "{role:?} {side:?} {ratio}");
+            }
+        }
+        p[HEAD_YAW] *= 2.;
+        p[BODY_YAW] *= 2.;
+        for (pose, limited) in deform(&a, &p).iter().zip(&both) {
+            assert_eq!(pose.vertices, limited.vertices);
+        }
+    }
+}
+
+#[test]
+fn detached_shadow_does_not_pull_the_lower_lip_down() {
+    let (_, dir) = common::fixture();
+    let file = dir.join("avatar.json");
+    let mut data: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    let parts = data["parts"].as_array_mut().unwrap();
+    let closed = parts
+        .iter_mut()
+        .find(|p| p["role"] == "mouth_closed")
+        .unwrap();
+    closed["rect"]["h"] = serde_json::json!(38);
+    std::fs::write(&file, data.to_string()).unwrap();
+    let open_vertices = |thickness: usize, shadow: bool| {
+        let mut image = vec![0; 70 * 38];
+        for y in 5..5 + thickness {
+            image[y * 70 + 5..y * 70 + 65].fill(0xff375281);
+        }
+        if shadow {
+            for y in 24..33 {
+                image[y * 70 + 23..y * 70 + 47].fill(0xa0283851);
+            }
+        }
+        save(&dir.join("parts/mouth_closed.png"), 70, 38, &image).unwrap();
+        let a = load(&dir).unwrap();
+        let open = a
+            .parts
+            .iter()
+            .position(|part| part.role == Role::MouthOpen)
+            .unwrap();
+        let mut p = DEFAULT;
+        p[MOUTH_OPEN] = 0.15;
+        deform(&a, &p).swap_remove(open).vertices
+    };
+    // Thin ink line (Ten) and painted lip (Haru).
+    for height in [3, 16] {
+        assert!(open_vertices(height, true) == open_vertices(height, false));
+    }
+    std::fs::remove_dir_all(dir).unwrap();
 }

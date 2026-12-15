@@ -1,5 +1,5 @@
 use crate::{
-    avatar::{Avatar, Level, Mesh, Part},
+    avatar::{Avatar, Level, Mesh, Part, Point},
     deform::Pose,
 };
 use serde::{Deserialize, Serialize};
@@ -18,6 +18,8 @@ pub enum ViewPreset {
 pub struct View {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preset: Option<ViewPreset>,
+    /// Enable wide turns and, where available, painted three-quarter views.
+    pub painted: bool,
     pub zoom: f64,
     pub pan_x: f64,
     pub pan_y: f64,
@@ -26,6 +28,7 @@ impl Default for View {
     fn default() -> Self {
         Self {
             preset: None,
+            painted: true,
             zoom: 1.,
             pan_x: 0.,
             pan_y: 0.,
@@ -49,6 +52,7 @@ impl View {
         let zoom = (if c.cut { 1.06 } else { 0.96 } - 0.04) / (bottom - top);
         Self {
             preset: None,
+            painted: true,
             zoom,
             pan_x: 0.,
             pan_y: 1. - zoom - 2. * (0.04 - zoom * top),
@@ -57,7 +61,7 @@ impl View {
 
     /// Resolve the crop in source coordinates at the requested aspect ratio.
     /// Manual zoom stays centered on the crop, and pan uses output coordinates.
-    fn projection(self, a: &Avatar, w: f64, h: f64) -> (f64, f64, f64) {
+    pub fn projection(self, a: &Avatar, w: f64, h: f64) -> (f64, f64, f64) {
         let cw = a.canvas.width as f64;
         let ch = a.canvas.height as f64;
         let fit = (w / cw).min(h / ch);
@@ -151,20 +155,140 @@ impl Bounds {
 fn first(x: f32) -> i32 {
     (x - 0.5).ceil() as i32
 }
+/// Replace the rows below a shared edge with independent grids. Each vertex
+/// carries a posed canvas point and its original grid index for UV lookup.
+pub(crate) struct Split<'a> {
+    pub part: &'a Part,
+    pub row: usize,
+    pub columns: usize,
+    pub patches: [Vec<(Point, usize)>; 2],
+}
+
 struct Surface<'a> {
+    extra: Vec<[Vertex; 3]>,
     vertices: Vec<Vertex>,
     mesh: Mesh,
-    level: &'a Level,
+    level: std::borrow::Cow<'a, Level>,
     opacity: u32,
     bounds: Bounds,
     step: (usize, usize),
     rows: Vec<(i32, i32)>,
 }
-fn prepare<'a>(p: &'a Part, pose: &Pose, scale: f64, tx: f64, ty: f64, error: f32) -> Surface<'a> {
+// Blend only the selected mip level and only for layers with side artwork.
+// Premultiplied RGBA keeps partially transparent outlines free of dark seams.
+fn turned_level(part: &Part, index: usize, yaw: f64) -> std::borrow::Cow<'_, Level> {
+    use std::borrow::Cow;
+    let front = &part.levels[index];
+    let Some(turns) = &part.turns else {
+        return Cow::Borrowed(front);
+    };
+    let amount = yaw.abs().clamp(0., 1.);
+    let weight = (256. * amount * amount * (3. - 2. * amount)).round() as u32;
+    if weight == 0 {
+        return Cow::Borrowed(front);
+    }
+    let side = &turns[usize::from(yaw > 0.)][index];
+    if weight == 256 {
+        return Cow::Borrowed(side);
+    }
+    let pair = |a: u32, b: u32| {
+        (((a & 0xff00ff) * (256 - weight) + (b & 0xff00ff) * weight + 0x800080) >> 8) & 0xff00ff
+    };
+    let mut result = Level {
+        width: front.width,
+        height: front.height,
+        pixels: front
+            .pixels
+            .iter()
+            .zip(&side.pixels)
+            .map(|(&a, &b)| pair(a, b) | (pair(a >> 8, b >> 8) << 8))
+            .collect(),
+        occupied: front
+            .occupied
+            .iter()
+            .zip(&side.occupied)
+            .map(|(a, b)| a | b)
+            .collect(),
+    };
+    if let Some(legs) = &part.joined {
+        // A turned toe extends beyond the frontal outline. Interpolate each
+        // shoe in its own half of the walking mesh before the stride is applied.
+        let r = part.rect;
+        let at = |u: f64, n: usize| (u.clamp(0., 1.) * n as f64).round() as usize;
+        let split = at((legs.split - r.x) / r.w, front.width);
+        let top = at((legs.start - r.y) / r.h, front.height);
+        let stride = front.width + 1;
+        for y in top..front.height {
+            for half in [0..split, split..front.width] {
+                let range = (y * stride + half.start)..(y * stride + half.end);
+                turn_shoe_row(
+                    &front.pixels[range.clone()],
+                    &side.pixels[range.clone()],
+                    &mut result.pixels[range],
+                    weight,
+                );
+            }
+        }
+    }
+    Cow::Owned(result)
+}
+
+// Match the two silhouettes at this height. A plain opacity blend would
+// show two translucent outlines as the toe swings across the row.
+fn turn_shoe_row(front: &[u32], side: &[u32], dst: &mut [u32], weight: u32) {
+    fn extent(row: &[u32]) -> Option<(f32, f32)> {
+        let solid = |p: &u32| p >> 24 >= 64;
+        Some((
+            row.iter().position(solid)? as f32,
+            (row.iter().rposition(solid)? + 1) as f32,
+        ))
+    }
+    let (Some(a), Some(b)) = (extent(front), extent(side)) else {
+        return;
+    };
+    if a == b {
+        return;
+    }
+    let lerp = |x: f32, y: f32| x + (y - x) * weight as f32 / 256.;
+    let left = lerp(a.0, b.0);
+    let width = lerp(a.1, b.1) - left;
+    let sample = |row: &[u32], (l, r): (f32, f32), t: f32| {
+        let x = (l + t * (r - l) - 0.5) * 256.;
+        let i = (x.floor() as i32) >> 8;
+        let get = |j: i32| row.get(j as usize).copied().unwrap_or(0);
+        mix(get(i), get(i + 1), (x.floor() as i32 & 255) as u32)
+    };
+    for (i, pixel) in dst.iter_mut().enumerate() {
+        let t = (i as f32 + 0.5 - left) / width;
+        *pixel = mix(sample(front, a, t), sample(side, b, t), weight);
+    }
+}
+
+#[test]
+fn turning_shoes_move_the_outline_without_a_double_exposure() {
+    let front = [0, !0, !0, !0, 0, 0, 0, 0];
+    let side = [0, 0, 0, 0, 0, !0, !0, !0];
+    let mut row = [0; 8];
+    turn_shoe_row(&front, &side, &mut row, 128);
+    assert_eq!(row, [0, 0, 0, !0, !0, !0, 0, 0]);
+}
+
+fn prepare<'a>(
+    p: &'a Part,
+    pose: &Pose,
+    (scale, tx, ty): (f64, f64, f64),
+    settings: Settings,
+    split: Option<&Split>,
+    yaw: f64,
+) -> Surface<'a> {
     let base = &p.levels[0];
     let density =
         (base.width as f64 / (p.rect.w * scale)).max(base.height as f64 / (p.rect.h * scale));
-    let level = &p.levels[(density.log2().round() as usize).min(p.levels.len() - 1)];
+    let level = turned_level(
+        p,
+        (density.log2().round() as usize).min(p.levels.len() - 1),
+        yaw,
+    );
     // Validate before entering the AVX2 loop, including for programmatically
     // constructed textures. This also bounds gather indices to signed i32.
     assert!((1..=32768).contains(&level.width) && (1..=32768).contains(&level.height));
@@ -175,26 +299,54 @@ fn prepare<'a>(p: &'a Part, pose: &Pose, scale: f64, tx: f64, ty: f64, error: f3
         t: i32::MAX,
         b: i32::MIN,
     };
+    let mut vertex = |[x, y]: Point, [u, v]: [f32; 2]| {
+        let x = (x * scale + tx) as f32;
+        let y = (y * scale + ty) as f32;
+        bounds.l = bounds.l.min(first(x));
+        bounds.r = bounds.r.max(first(x));
+        bounds.t = bounds.t.min(first(y));
+        bounds.b = bounds.b.max(first(y));
+        Vertex {
+            x,
+            y,
+            u: u * level.width as f32 - 0.5,
+            v: v * level.height as f32 - 0.5,
+        }
+    };
+    let mut mesh = p.mesh;
+    let mut extra = Vec::new();
+    if let Some(split) = split.filter(|split| std::ptr::eq(split.part, p)) {
+        mesh.rows = split.row;
+        let stride = split.columns + 1;
+        for patch in &split.patches {
+            let points: Vec<_> = patch.iter().map(|&(pos, i)| vertex(pos, p.uv[i])).collect();
+            for (row, rows) in points.windows(2 * stride).step_by(stride).enumerate() {
+                for j in 0..split.columns {
+                    let i = patch[row * stride + j].1;
+                    // Unlike vertices, the occupancy grid has no end column.
+                    let cell = i - i / (mesh.cols + 1);
+                    if settings.cull && !level.occupied[cell] {
+                        continue;
+                    }
+                    let (a, b, c, d) =
+                        (rows[j], rows[j + 1], rows[j + stride], rows[j + stride + 1]);
+                    extra.extend([[a, c, b], [b, c, d]]);
+                }
+            }
+        }
+    }
     let vertices: Vec<_> = pose
         .vertices
         .iter()
         .zip(&p.uv)
-        .map(|(&[x, y], &[u, v])| {
-            let x = (x * scale + tx) as f32;
-            let y = (y * scale + ty) as f32;
-            bounds.l = bounds.l.min(first(x));
-            bounds.r = bounds.r.max(first(x));
-            bounds.t = bounds.t.min(first(y));
-            bounds.b = bounds.b.max(first(y));
-            Vertex {
-                x,
-                y,
-                u: u * level.width as f32 - 0.5,
-                v: v * level.height as f32 - 0.5,
-            }
-        })
+        .take((mesh.rows + 1) * (mesh.cols + 1))
+        .map(|(&pos, &uv)| vertex(pos, uv))
         .collect();
-    let step = choose_step(&vertices, p.mesh, error);
+    let step = if extra.is_empty() {
+        choose_step(&vertices, mesh, settings.error)
+    } else {
+        (1, 1)
+    };
     let rows = vertices
         .chunks_exact(p.mesh.cols + 1)
         .map(|row| {
@@ -204,9 +356,10 @@ fn prepare<'a>(p: &'a Part, pose: &Pose, scale: f64, tx: f64, ty: f64, error: f3
         })
         .collect();
     Surface {
+        extra,
         vertices,
         level,
-        mesh: p.mesh,
+        mesh,
         opacity: (pose.opacity * 256.).round() as u32,
         bounds,
         step,
@@ -216,12 +369,12 @@ fn prepare<'a>(p: &'a Part, pose: &Pose, scale: f64, tx: f64, ty: f64, error: f3
 
 const RB: u32 = 0x00ff00ff;
 #[inline(always)]
-fn mix(a: u32, b: u32, k: u32) -> u32 {
+pub(crate) fn mix(a: u32, b: u32, k: u32) -> u32 {
     let pair = |a, b| (((a & RB) * (256 - k) + (b & RB) * k) >> 8) & RB;
     pair(a, b) | (pair(a >> 8, b >> 8) << 8)
 }
 #[inline(always)]
-fn over(src: u32, dst: u32) -> u32 {
+pub(crate) fn over(src: u32, dst: u32) -> u32 {
     let inv = 255 - (src >> 24);
     if inv == 0 {
         return src;
@@ -308,7 +461,7 @@ impl Band<'_> {
             }
         };
         let span = Span {
-            level: surface.level,
+            level: &surface.level,
             u: axis(a.u, b.u, c.u, surface.level.width),
             v: axis(a.v, b.v, c.v, surface.level.height),
             k: surface.opacity,
@@ -411,6 +564,9 @@ impl Band<'_> {
                 self.triangle([tr, bl, br], s, clip, pass);
             }
         }
+        for &triangle in &s.extra {
+            self.triangle(triangle, s, clip, pass);
+        }
     }
     fn run(&mut self, surfaces: &[Surface], a: &Avatar, poses: &[Pose], visible: &[bool]) {
         let w = self.settings.width;
@@ -446,7 +602,79 @@ impl Band<'_> {
         }
     }
 }
+/// Use the walking mesh below the painted chest in wide shots.
+/// Decide from the resting crop so starting a stride cannot change artwork.
+pub fn render_animated(
+    a: &Avatar,
+    params: &crate::params::Params,
+    poses: &[Pose],
+    visible: &[bool],
+    settings: Settings,
+) -> Vec<u32> {
+    render_with_cache(a, params, poses, visible, settings, None)
+}
+
+pub(crate) fn render_with_cache(
+    a: &Avatar,
+    params: &crate::params::Params,
+    poses: &[Pose],
+    visible: &[bool],
+    settings: Settings,
+    cache: Option<&crate::portrait::Cache>,
+) -> Vec<u32> {
+    let view = settings.view;
+    let painted = view.painted && visible.iter().zip(&a.parts).all(|(&v, p)| v == p.visible);
+    if let Some(head) = &a.keyed
+        && painted
+        && params[crate::params::HEAD_YAW] != 0.
+    {
+        return head.render(a, params, poses, settings);
+    }
+    if let Some(rig) = &a.portrait
+        && painted
+        && view.preset.is_some()
+    {
+        let height = settings.height as f64;
+        let (scale, tx, ty) = view.projection(a, settings.width as f64, height);
+        const BOTTOM: f64 = 1240.;
+        if view.preset != Some(ViewPreset::Full) && (height - ty) / scale <= BOTTOM {
+            let projection = if let Some(stride) = crate::stride::Stride::new(a, params) {
+                let (k, [dx, dy]) = stride.upper_motion();
+                // Follow the face instead of the hips as the character recedes.
+                // Keep the bottom edge of the painted blouse outside the frame.
+                let [cx, cy] = a.landmarks.head_center;
+                let follow = if view.preset == Some(ViewPreset::Face) {
+                    0.55
+                } else {
+                    1.
+                };
+                let x = tx + scale * (cx * (1. - k) + dx * k * follow);
+                let y = ty + scale * (cy * (1. - k) + dy * k * follow);
+                (scale * k, x, y.max(height - scale * k * BOTTOM))
+            } else {
+                (scale, tx, ty)
+            };
+            return rig.render(a, params, settings, projection, None, cache);
+        }
+        return rig.render(a, params, settings, (scale, tx, ty), Some(poses), cache);
+    }
+    render_from_row(a, poses, visible, settings, 0, None, Some(params))
+}
+
 pub fn render(a: &Avatar, poses: &[Pose], visible: &[bool], settings: Settings) -> Vec<u32> {
+    render_from_row(a, poses, visible, settings, 0, None, None)
+}
+
+/// Leave rows covered by the painted upper body clear, preserving the full projection.
+pub(crate) fn render_from_row(
+    a: &Avatar,
+    poses: &[Pose],
+    visible: &[bool],
+    settings: Settings,
+    first_row: usize,
+    split: Option<&Split>,
+    params: Option<&crate::params::Params>,
+) -> Vec<u32> {
     let Settings {
         width,
         height,
@@ -454,6 +682,10 @@ pub fn render(a: &Avatar, poses: &[Pose], visible: &[bool], settings: Settings) 
         bg,
         ..
     } = settings;
+    let mut frame = vec![bg; width * height];
+    if first_row >= height {
+        return frame;
+    }
     let w = width as f64;
     let h = height as f64;
     let (scale, tx, ty) = view.projection(a, w, h);
@@ -461,9 +693,21 @@ pub fn render(a: &Avatar, poses: &[Pose], visible: &[bool], settings: Settings) 
         .parts
         .iter()
         .zip(poses)
-        .map(|(p, q)| prepare(p, q, scale, tx, ty, settings.error))
+        .map(|(p, q)| {
+            let yaw = match params {
+                Some(values) if view.painted && p.turns.is_some() => {
+                    if p.role == crate::avatar::Role::Head {
+                        values[crate::params::HEAD_YAW] * a.tuning.yaw_degrees
+                            / crate::constants::MAX_YAW_DEGREES
+                    } else {
+                        values[crate::params::BODY_YAW]
+                    }
+                }
+                _ => 0.,
+            };
+            prepare(p, q, (scale, tx, ty), settings, split, yaw)
+        })
         .collect();
-    let mut frame = vec![bg; width * height];
     let draw = |top, rgba: &mut [u32]| {
         Band {
             top,
@@ -474,31 +718,49 @@ pub fn render(a: &Avatar, poses: &[Pose], visible: &[bool], settings: Settings) 
         }
         .run(&surfaces, a, poses, visible);
     };
+    bands(
+        &mut frame[first_row * width..],
+        width,
+        settings.threads,
+        |top, pixels| draw((first_row + top) as i32, pixels),
+    );
+    frame
+}
+
+/// Split independent rows without changing the sampling coordinates.
+pub(crate) fn bands<T: Send>(
+    frame: &mut [T],
+    stride: usize,
+    threads: usize,
+    draw: impl Fn(usize, &mut [T]) + Sync,
+) {
     #[cfg(target_arch = "wasm32")]
-    draw(0, &mut frame);
+    {
+        let _ = (stride, threads);
+        draw(0, frame);
+    }
     #[cfg(not(target_arch = "wasm32"))]
-    if settings.threads <= 1 {
-        draw(0, &mut frame)
+    if threads <= 1 {
+        draw(0, frame)
     } else {
         use rayon::prelude::*;
         use std::sync::OnceLock;
         static POOLS: [OnceLock<Option<rayon::ThreadPool>>; 32] = [const { OnceLock::new() }; 32];
-        let n = settings.threads.min(32);
-        let lines = height.div_ceil(n * 6).max(8);
+        let n = threads.min(32);
+        let lines = (frame.len() / stride).div_ceil(n * 6).max(8);
         let pool = POOLS[n - 1]
             .get_or_init(|| rayon::ThreadPoolBuilder::new().num_threads(n).build().ok());
         if let Some(pool) = pool {
             pool.install(|| {
                 frame
-                    .par_chunks_mut(lines * width)
+                    .par_chunks_mut(lines * stride)
                     .enumerate()
-                    .for_each(|(i, b)| draw((lines * i) as i32, b))
+                    .for_each(|(i, b)| draw(lines * i, b))
             });
         } else {
-            draw(0, &mut frame)
+            draw(0, frame)
         }
     }
-    frame
 }
 
 #[cfg(target_arch = "x86_64")]

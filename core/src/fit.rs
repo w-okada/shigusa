@@ -17,6 +17,20 @@ pub(crate) fn fit(a: &mut Avatar, painted_lips: bool) {
                 && (r.x + 0.5 * r.w < cx) == (side == Side::Left)
         })
     });
+    // Long side locks overlap the fringe at the temples. Keep the separate
+    // cheek correction for exposed jaws, and leave crown ears independent.
+    a.join_temples = !a.cat_ears
+        && a.parts
+            .iter()
+            .any(|p| p.role == HairFront && p.rect.y <= cy && p.rect.y + p.rect.h >= cy)
+        && [Side::Left, Side::Right].into_iter().all(|side| {
+            a.parts.iter().any(|p| {
+                p.role == HairSide
+                    && p.side == side
+                    && p.rect.y <= cy
+                    && p.rect.y + p.rect.h >= a.landmarks.chin[1]
+            })
+        });
     if let Some(index) = a.parts.iter().position(|p| p.role == Torso) {
         let (before, rest) = a.parts.split_at_mut(index);
         let (torso, after) = rest.split_first_mut().unwrap();
@@ -74,7 +88,20 @@ fn span(part: &Part, u: f64) -> Option<[f64; 2]> {
     let mut rows =
         (0..image.height).filter(|&y| image.pixels[y * (image.width + 1) + x] >> 24 >= 96);
     let top = rows.next()?;
-    let bottom = rows.next_back()? + 1;
+    // A disconnected shadow below the closed mouth is not a lip. Including
+    // the gap stretches only the central columns when the mouth opens.
+    let bottom = if part.role == MouthClosed {
+        let mut end = top + 1;
+        for y in rows {
+            if y != end {
+                break;
+            }
+            end += 1;
+        }
+        end
+    } else {
+        rows.next_back()? + 1
+    };
     let scale = part.rect.h / image.height as f64;
     Some([
         part.rect.y + top as f64 * scale,
@@ -90,11 +117,13 @@ fn fit_lips(a: &mut Avatar) {
     let Some(closed) = a.parts.iter().find(|p| p.role == MouthClosed) else {
         return;
     };
-    let Some([_, height]) = span(closed, 0.5) else {
+    let Some([top, height]) = span(closed, 0.5) else {
         return;
     };
     // A simple ink line has no separate upper/lower lip to preserve.
     if height < closed.rect.w * 0.14 {
+        // The shadow can also lower the centre of the bounding box.
+        a.tuning.lip_line = (top + 0.5 * height - closed.rect.y) / closed.rect.h;
         return;
     }
 
@@ -140,6 +169,7 @@ pub(crate) struct JoinedLegs {
     pub start: f64,
     pub centers: [f64; 2],
     pub ankle: f64,
+    pub lift_scale: f64,
 }
 
 pub(crate) fn joined_legs(part: &Part, center: f64, hip: f64, f: f64) -> Option<JoinedLegs> {
@@ -152,7 +182,7 @@ pub(crate) fn joined_legs(part: &Part, center: f64, hip: f64, f: f64) -> Option<
         return None;
     }
     // Require a continuous transparent channel between two substantial legs.
-    // A long dress, merged feet or a cropped figure must not be torn apart.
+    // A slit in a hem or a few isolated pixels must not count as two feet.
     let mut start = r.y + r.h;
     let mut centers = [0.; 2];
     let mut samples = 0;
@@ -188,13 +218,18 @@ pub(crate) fn joined_legs(part: &Part, center: f64, hip: f64, f: f64) -> Option<
             samples += 1;
         }
     }
-    if samples == 0 || start > r.y + r.h - 1.4 * f {
+    let visible = r.y + r.h - start;
+    if samples == 0 || visible < f || (visible < 1.4 * f && samples as f64 * dy < 0.85 * f) {
         return None;
     }
+    // With a low hem, shorten the lift in proportion to the exposed shin.
+    // Keep the shoe height and the planted foot's position unchanged.
+    let ankle = r.y + r.h - 0.68 * f;
     Some(JoinedLegs {
         split: center,
         centers: centers.map(|v| v / samples as f64),
         start,
-        ankle: r.y + r.h - 0.68 * f,
+        ankle,
+        lift_scale: ((ankle - start) / (0.72 * f)).min(1.),
     })
 }

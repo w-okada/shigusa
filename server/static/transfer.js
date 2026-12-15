@@ -27,7 +27,7 @@
 
   async function transfer(file) {
     const option = select.selectedOptions[0];
-    if (!ready || !option) return notify("サーバーへの接続を待ってください。", true);
+    if (!active.ready || !option) return notify("サーバーへの接続を待ってください。", true);
     if (file && file.size > 64 * 1024 * 1024)
       return notify("ZIPは64 MB以内にしてください。", true);
     download.disabled = upload.disabled = true;

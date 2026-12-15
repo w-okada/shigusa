@@ -36,8 +36,23 @@
       border-bottom: 1px solid var(--line);
       padding: 0 26px;
     }
-    header svg {
+    header > svg {
       color: var(--mint);
+    }
+    #github {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 36px;
+      color: var(--mint);
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    #github:hover, #github:focus-visible {
+      color: #fff;
+      text-decoration: underline;
+      text-underline-offset: 3px;
     }
     h1 {
       font-size: 18px;
@@ -73,47 +88,114 @@
       margin: auto;
     }
     .stage {
+      min-width: 0;
       height: calc(100dvh - 64px);
       padding: 20px 24px;
       display: grid;
       grid-template-rows: minmax(0, 1fr) auto;
       gap: 14px;
     }
-    figure {
+    #addTile {
+      background: #203831;
+      color: var(--mint);
+      border-color: #41685f;
+      white-space: nowrap;
+    }
+    #addTile:hover { background: #275048; }
+    #tiles {
+      min-height: 0;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-content: flex-start;
+      gap: 10px;
+      overflow: auto;
+    }
+    #tiles figure {
       margin: 0;
+      flex: 0 0 var(--tile-width, 100%);
+      height: max(144px, var(--tile-height, 100%));
       display: grid;
-      place-items: center;
-      position: relative;
+      grid-template-rows: 38px minmax(0, 1fr);
       overflow: hidden;
-      border: 1px solid #30343d;
+      border: 1px solid #343b47;
       border-radius: 14px;
       background: #1c1e26;
+      container-type: inline-size;
     }
-    canvas {
+    #tiles.multi figure.active { border-color: #65c7b1; }
+    .tileHead {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px 0 14px;
+      background: #21252e;
+      border-bottom: 1px solid #303540;
+      cursor: pointer;
+      min-width: 0;
+    }
+    .multi .active .tileHead { background: #1d3634; }
+    .signal {
+      width: 6px;
+      height: 6px;
+      flex: none;
+      border-radius: 50%;
+      background: #e8ba82;
+    }
+    .connected .signal { background: var(--mint); }
+    .tileName {
+      min-width: 0;
+      max-width: 62%;
+      padding: 3px 0;
+      font-weight: 600;
+      border: 0;
+      background: transparent;
+      text-overflow: ellipsis;
+    }
+    .tileName option { background: #222630; }
+    .stream {
+      margin-left: auto;
+      color: var(--dim);
+      font: 11px ui-monospace, monospace;
+      white-space: nowrap;
+    }
+    .removeTile {
+      display: none;
+      flex: none;
+      padding: 0;
+      width: 28px;
+      height: 28px;
+      font-size: 20px;
+      color: #c1cbd7;
+      line-height: 1;
+      border-color: transparent;
+      background: transparent;
+    }
+    .multi .removeTile { display: block; }
+    .removeTile:hover { color: #ffd1ca; background: #573336; }
+    @container (max-width: 340px) {
+      .stream { display: none; }
+      .removeTile { margin-left: auto; }
+      .tileName { max-width: 75%; }
+    }
+    .viewport {
+      position: relative;
+      cursor: pointer;
+      user-select: none;
+      overflow: hidden;
+    }
+    .viewport.dragging { cursor: grabbing; }
+    .viewport canvas {
       width: 100%;
       height: 100%;
       object-fit: contain;
       position: absolute;
       inset: 0;
     }
-    #stream {
-      position: absolute;
-      bottom: 14px;
-      left: 14px;
-      font:
-        12px ui-monospace,
-        monospace;
-      background: #11151ed9;
-      padding: 7px 10px;
-      border-radius: 6px;
-    }
-    #stream.full {
-      top: 10px;
-      bottom: auto;
-      left: 10px;
-      font-size: 10px;
-      padding: 4px 6px;
-    }
+    #stageInfo .row { flex-wrap: wrap; gap: 4px; font-size: 12px; color: var(--dim); margin-bottom: 10px; }
+    #statsName { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #sharedNote { color: var(--mint); font-size: 12px; }
+    @media (pointer: coarse) { #mouseHelp { display: none; } }
     aside {
       height: calc(100dvh - 64px);
       overflow-y: auto;
@@ -207,6 +289,10 @@
       color: #dee4ee;
       cursor: pointer;
     }
+    #paintedViews label { justify-content: flex-start; cursor: pointer; }
+    #paintedViews label:has(:disabled), #newTurns label:has(:disabled) { color: var(--dim); cursor: not-allowed; }
+    #newTurns label { display: flex; align-items: center; justify-content: flex-start; gap: 8px; cursor: pointer; }
+    #paintedViews small { display: block; margin-top: 5px; color: var(--dim); }
     input[type="checkbox"] {
       width: 16px;
       height: 16px;
@@ -272,16 +358,22 @@
     section[hidden] {
       display: none;
     }
-    #legs label, #ears label {
+    #legs label, #ears label, #yawParams label {
       display: grid;
       grid-template-columns: 6.8em 1fr 3.4em;
       font-variant-numeric: tabular-nums;
     }
-    #legs input, #ears input {
+    #yawParams label {
+      grid-template-columns: 2em 1fr 3.4em;
+    }
+    #yaw small {
+      color: var(--dim);
+    }
+    #legs input, #ears input, #yawParams input {
       width: 100%;
       min-width: 0;
     }
-    #legs output, #ears output {
+    #legs output, #ears output, #yawParams output {
       text-align: right;
     }
     #walkStyle {
@@ -320,9 +412,14 @@
         display: block;
         padding: 10px 12px 0;
       }
-      figure {
-        height: 52dvh;
-      }
+      #tiles { height: max(52dvh, min(85dvh, var(--min-grid, 0px))); }
+      #stageInfo { margin-top: 10px; }
+      header { gap: 8px; }
+      #version { display: none; }
+      #github { font-size: 12px; }
+      #github svg { display: none; }
+      #addTile { font-size: 12px; padding: 6px; }
+      .tileHead { padding: 0 5px; gap: 4px; }
       #metrics {
         margin: 10px 0;
         gap: 6px;
@@ -335,6 +432,11 @@
         border: 0;
         padding: 0 14px 16px;
       }
+    }
+    @media (max-width: 379px) {
+      header { gap: 6px; padding: 0 8px; }
+      header > svg { display: none; }
+      #status { font-size: 12px; }
     }
   </style>
   <link rel="stylesheet" href="/generation.css" />
@@ -354,16 +456,41 @@
     </svg>
     <h1>Shigusa</h1>
     <span id="version"></span>
-    <span id="status">接続中</span>
+    <a id="github" href="https://github.com/w-okada/shigusa" target="_blank"
+       rel="noopener noreferrer" aria-label="Shigusa の GitHub リポジトリを新しいタブで開く">
+      GitHub
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+           stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 12 12 4M5 4h7v7" />
+      </svg>
+    </a>
+    <span id="status" role="status">接続中</span>
+    <button id="addTile" disabled>＋ 表示を追加</button>
   </header>
   <main>
     <div class="stage">
-      <figure>
-        <canvas id="screen"></canvas>
-        <canvas id="rawScreen" hidden></canvas>
-        <span id="stream">フレーム待機中</span>
-      </figure>
-      <div id="metrics"></div>
+      <div id="tiles" aria-label="キャラクター表示"></div>
+      <template id="tileTemplate">
+        <figure>
+          <figcaption class="tileHead">
+            <span class="signal"></span>
+            <select class="tileName" aria-label="この画面のキャラクター"></select>
+            <span class="stream">フレーム待機中</span>
+            <button class="removeTile" title="この表示を削除" aria-label="この表示を削除">×</button>
+          </figcaption>
+          <div class="viewport">
+            <canvas class="jpeg"></canvas>
+            <canvas class="raw" hidden></canvas>
+          </div>
+        </figure>
+      </template>
+      <div id="stageInfo">
+        <div class="row">
+          <span id="statsName"></span>
+          <span id="mouseHelp">ホイールでズーム　右ドラッグで移動　クリックで表情を変更</span>
+        </div>
+        <div id="metrics"></div>
+      </div>
     </div>
     <aside>
       <section>
@@ -384,12 +511,30 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>
             アップロード
           </button>
+          <button id="reviewCharacter" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10l2 2 4-4"/></svg>
+            品質確認・修復
+          </button>
           <input type="file" id="characterZip" accept=".zip,application/zip" hidden />
         </div>
         <div id="transferStatus" role="status" hidden></div>
+        <div id="sharedNote" hidden>ここから下の操作は全員に反映されます。</div>
         <div class="actions" id="modes"></div>
         <h2 id="framingTitle">画角</h2>
         <div class="actions" id="framing" role="group" aria-labelledby="framingTitle"></div>
+        <div id="paintedViews" hidden>
+          <label><input type="checkbox" id="painted" disabled /> 左右45°の描画を使う</label>
+          <small id="paintedHint"></small>
+        </div>
+      </section>
+      <section id="yaw" hidden>
+        <div class="row"><h2>顔と体の向き</h2><small>操作すると手動に切り替わります</small></div>
+        <div class="actions" id="yawPresets" role="group" aria-label="顔と体を一緒に回す">
+          <button data-turn="-1">左向き</button>
+          <button data-turn="0">正面</button>
+          <button data-turn="1">右向き</button>
+        </div>
+        <div id="yawParams"></div>
       </section>
       <section id="legs" hidden>
         <div class="row">
@@ -464,6 +609,64 @@
       </details>
     </aside>
   </main>
+  <dialog id="quality" aria-labelledby="qualityTitle">
+    <div class="row">
+      <div>
+        <div class="q-kicker" id="qName"></div>
+        <h2 id="qualityTitle">品質確認・修復</h2>
+      </div>
+      <button id="qClose" aria-label="品質確認を閉じる">×</button>
+    </div>
+    <form id="qAuth" hidden>
+      <label for="qCode">LAN 経由で操作するには生成用コードを入力してください。</label>
+      <input id="qCode" type="password" autocomplete="off" required />
+      <button class="primary">確認する</button>
+    </form>
+    <div id="qMessage" role="status" hidden></div>
+    <div id="qBody" hidden>
+      <div class="q-player">
+        <div id="qModes" role="group" aria-label="確認する動き"></div>
+        <div id="qImages">
+          <figure><canvas id="qBefore" width="320" height="400"></canvas><figcaption>現在</figcaption></figure>
+          <figure id="qAfterBox" hidden><canvas id="qAfter" width="320" height="400"></canvas><figcaption>修復案</figcaption></figure>
+        </div>
+        <div id="qScrub">
+          <button id="qPlay">▶ 再生</button>
+          <input id="qAngle" type="range" min="0" max="12" value="6" aria-label="顔と体の向き" />
+          <output id="qDegrees" for="qAngle">正面</output>
+        </div>
+        <div id="qStops"></div>
+      </div>
+      <div class="q-tools">
+        <div id="qReport">
+          <div class="row"><strong>自動検査</strong><span id="qCount"></span></div>
+          <div id="qFindings"></div>
+          <p>輪郭の分離、首の隙間、眉の重なり、目と口の動き、衣服のずれ、歩行の可否を調べます。仕上がりは再生してご確認ください。</p>
+        </div>
+        <div id="qEdit">
+          <label for="qAction">修復方法</label>
+          <select id="qAction"></select>
+          <div id="qAdjust"></div>
+          <p id="qDescription"></p>
+          <div id="qPaid" hidden>
+            <label for="qPart">作り直す素材</label>
+            <select id="qPart"></select>
+            <p>選んだ素材の元画像を Google に送信します。Gemini API を1回呼び出し、検査不合格でも料金がかかります。</p>
+            <label><input type="checkbox" id="qConsent" /> 外部送信と課金を確認しました</label>
+          </div>
+          <button id="qTry" class="primary">修復案を作成</button>
+          <p id="qAvailability"></p>
+        </div>
+        <div id="qTrial" hidden>
+          <strong id="qTrialState"></strong>
+          <p id="qTrialText"></p>
+          <button id="qSave" class="primary" hidden>別キャラクターとして保存</button>
+          <button id="qDiscard" hidden>修復案を破棄</button>
+          <button id="qRefresh" hidden>状態を再取得</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
   <dialog id="transferAuth" aria-labelledby="transferTitle">
     <form method="dialog">
       <h2 id="transferTitle">キャラクターの受け渡し</h2>
@@ -493,6 +696,10 @@
               <option value="creature">生き物（全身）</option>
             </select>
           </label>
+        </div>
+        <div id="newTurns">
+          <label><input type="checkbox" id="newPainted" />左右45°の描画用素材も生成する</label>
+          <div class="caption">人物のみ。左右の斜め顔をまとめた1枚と胴体2枚を追加生成します。対応点はサーバーで自動設定します。</div>
         </div>
         <div id="sourceTabs" role="group" aria-label="素材の作り方">
           <button type="button" id="fromImage" aria-pressed="true">
@@ -524,6 +731,15 @@
         <strong id="jobTitle"></strong>
         <progress id="jobProgress"></progress>
         <div class="caption" id="jobDetail"></div>
+        <canvas id="qGenerated" width="320" height="400" hidden></canvas>
+        <button type="button" id="reviewGenerated" hidden>品質確認・修復</button>
+      </div>
+      <div id="partPreviews" hidden>
+        <div class="row">
+          <h2 id="previewTitle">抽出済みのパーツ</h2>
+          <span id="previewCount"></span>
+        </div>
+        <ul id="previewList" aria-labelledby="previewTitle" tabindex="0"></ul>
       </div>
       <div id="paidFields">
         <div id="accessField" hidden>
@@ -534,6 +750,7 @@
         <div class="fee">
           <strong>Gemini API を利用します</strong>
           <p>入力と生成した画像を Google に送信します。過去の生成例は1体約2米ドルで、再試行でも料金が発生します。完成したキャラクターはこのサーバーの全員が選べます。</p>
+          <p id="turnFee" hidden>左右45°用に画像生成が3回増えます（再試行を除く）。再開時は保存済みの素材を再利用します。</p>
           <label><input id="paidConsent" type="checkbox" required />外部送信と課金を確認しました</label>
         </div>
       </div>
@@ -545,223 +762,26 @@
       </div>
     </form>
   </dialog>
+  <script src="/player.js"></script>
+  <script src="/panes.js"></script>
   <script>
     "use strict";
     const $ = (id) => document.getElementById(id);
-    const canvas = $("screen"), rawCanvas = $("rawScreen");
-    const context = canvas.getContext("2d", { alpha: false });
-    let drawRaw;
-    function rawRenderer(canvas) {
-      const gl = canvas.getContext("webgl", { alpha: false, antialias: false });
-      if (!gl) return null;
-      const program = gl.createProgram();
-      function shader(type, code) {
-        const s = gl.createShader(type);
-        gl.shaderSource(s, code);
-        gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
-          throw Error(gl.getShaderInfoLog(s));
-        gl.attachShader(program, s);
-      }
-      shader(
-        gl.VERTEX_SHADER,
-        `attribute vec2 p;
-  varying vec2 uv;
-  void main(){gl_Position=vec4(p,0.,1.);uv=vec2(0.5)+p*vec2(0.5,-0.5);}`,
-      );
-      shader(
-        gl.FRAGMENT_SHADER,
-        `precision highp float;
-  varying vec2 uv;
-  uniform sampler2D Y,U,V;
-  void main(){
-   float y=1.164*(texture2D(Y,uv).r-16./255.);
-   float u=texture2D(U,uv).r-0.5,v=texture2D(V,uv).r-0.5;
-   gl_FragColor=vec4(y+1.596*v,y-0.392*u-0.813*v,y+2.017*u,1.);
-  }`,
-      );
-      gl.linkProgram(program);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS))
-        throw Error(gl.getProgramInfoLog(program));
-      gl.useProgram(program);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(
-        gl.ARRAY_BUFFER,
-        new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
-        gl.STATIC_DRAW,
-      );
-      const loc = gl.getAttribLocation(program, "p");
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      for (const [i, key] of Array.from("YUV").entries()) {
-        gl.activeTexture(gl.TEXTURE0 + i);
-        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-        for (const param of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
-          gl.texParameteri(gl.TEXTURE_2D, param, gl.LINEAR);
-        for (const param of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
-          gl.texParameteri(gl.TEXTURE_2D, param, gl.CLAMP_TO_EDGE);
-        gl.uniform1i(gl.getUniformLocation(program, key), i);
-      }
-      let textureWidth = 0, textureHeight = 0;
-      return (data, w, h) => {
-        if (canvas.width !== w || canvas.height !== h) {
-          canvas.width = w;
-          canvas.height = h;
-          gl.viewport(0, 0, w, h);
-        }
-        let offset = 0;
-        for (let i = 0; i < 3; i++) {
-          const x = i ? w / 2 : w,
-            y = i ? h / 2 : h;
-          gl.activeTexture(gl.TEXTURE0 + i);
-          if (textureWidth !== w || textureHeight !== h)
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, x, y, 0,
-              gl.LUMINANCE, gl.UNSIGNED_BYTE, null);
-          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, x, y, gl.LUMINANCE,
-            gl.UNSIGNED_BYTE, data.subarray(offset, offset + x * y));
-          offset += x * y;
-        }
-        textureWidth = w;
-        textureHeight = h;
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      };
-    }
-    let epoch = 0, decoding = false, received = 0;
-    let displayed = 0,
-      decodeMs = 0,
-      last = performance.now();
-    // A JPEG decode can span refresh cycles. Keep just the newest waiting
-    // frame and invalidate an in-flight decode when the session changes.
-    let pending = null, animation = null;
-    let frameId = 0n, timestampUs = 0n, intervalMs = null;
-    function flushFrames() {
-      epoch++;
-      pending = null;
-      if (animation !== null) cancelAnimationFrame(animation);
-      animation = null;
-    }
-    function present() {
-      animation = null;
-      if (decoding) {
-        animation = requestAnimationFrame(present);
-        return;
-      }
-      const frame = pending;
-      pending = null;
-      display(frame);
-    }
-    function parseFrame(buffer) {
-      if (buffer.byteLength < 32) return null;
-      const header = new DataView(buffer);
-      const format = header.getUint8(4),
-        headerSize = header.getUint8(5),
-        flags = header.getUint16(6, true),
-        w = header.getUint16(8, true),
-        h = header.getUint16(10, true),
-        n = header.getUint32(12, true);
-      if (
-        header.getUint32(0) !== 0x41564631 || headerSize < 32 || flags !== 0 ||
-        format > 1 || !w || !h || (w | h) & 1 ||
-        !n || n !== buffer.byteLength - headerSize ||
-        (format === 0 && n !== w * h * 1.5)
-      ) return null;
-      return {
-        id: header.getBigUint64(16, true),
-        time: header.getBigUint64(24, true),
-        jpeg: format === 1, w, h,
-        payload: new Uint8Array(buffer, headerSize, n),
-      };
-    }
-    function enqueue(buffer) {
-      received += buffer.byteLength;
-      const frame = parseFrame(buffer);
-      if (!frame || frame.id <= frameId || frame.time < timestampUs ||
-          frame.jpeg !== ($("format").value === "jpeg") ||
-          frame.w !== +$("size").value || frame.h !== (frame.w * 4) / 3) return;
-      if (frameId) {
-        intervalMs = Number(frame.time - timestampUs) / Number(frame.id - frameId) / 1000;
-      }
-      frameId = frame.id;
-      timestampUs = frame.time;
-      pending = frame;
-      if (animation === null) animation = requestAnimationFrame(present);
-    }
-    async function display({ jpeg, w, h, payload }) {
-      if (jpeg) {
-        const start = performance.now(), current = epoch;
-        decoding = true;
-        let bitmap;
-        try {
-          bitmap = await createImageBitmap(new Blob([payload], { type: "image/jpeg" }));
-          if (epoch !== current || bitmap.width !== w || bitmap.height !== h) return;
-          decodeMs += performance.now() - start;
-          if (canvas.width !== w || canvas.height !== h) {
-            canvas.width = w;
-            canvas.height = h;
-          }
-          context.drawImage(bitmap, 0, 0);
-        } catch (err) {
-          console.warn("JPEG のデコードに失敗しました", err);
-          return;
-        } finally {
-          bitmap?.close();
-          decoding = false;
-        }
-      } else {
-        drawRaw(payload, w, h);
-      }
-      canvas.hidden = !jpeg;
-      rawCanvas.hidden = jpeg;
-      displayed++;
-      const info = w + " × " + h + "  /  " + (jpeg ? "JPEG" : "I420 RAW");
-      if ($("stream").textContent !== info) $("stream").textContent = info;
-    }
-    function stats(s) {
-      const now = performance.now(),
-        ms = (x) => x.toFixed(2) + " ms";
-      const values = {
-        配信: s.fps.toFixed(1) + " fps",
-        表示: ((displayed * 1000) / (now - last)).toFixed(1) + " fps",
-        CPU:
-          s.processCpuPercent == null
-            ? "—"
-            : s.processCpuPercent.toFixed(1) + " %",
-        破棄: s.dropped + " 枚",
-        変形: ms(s.deformMs),
-        描画: ms(s.rasterMs),
-        エンコード: ms(s.encodeMs),
-        デコード: s.format === "jpeg" ? ms(decodeMs / Math.max(1, displayed)) : "—",
-        フレーム容量: (s.bytesPerFrame / 1024).toFixed(1) + " KiB",
-        受信帯域: ((received * 8) / (now - last) / 1000).toFixed(1) + " Mbps",
-        フレームID: frameId ? String(frameId) : "—",
-        描画間隔: intervalMs === null ? "—" : ms(intervalMs),
-      };
-      $("metrics").replaceChildren();
-      for (const [key, val] of Object.entries(values)) {
-        const box = document.createElement("span"),
-          b = document.createElement("strong");
-        box.textContent = key;
-        b.textContent = val;
-        box.append(b);
-        $("metrics").append(box);
-      }
-      last = now;
-      displayed = decodeMs = received = 0;
-    }
-    let ws,
-      ready = false,
-      chosen = null,
-      mode = "pointer",
-      expression = "neutral",
-      mouth = null;
+    const panes = [];
+    let active, characters = [], threadsInitialized = false;
+    let mode = "pointer", expression = "neutral", mouth = null;
     const motion = { autoBlink: true, breath: true, sway: true },
       manual = {},
-      visibility = {},
-      view = {};
+      visibility = {};
+    let view = { preset: "portrait" };
     function send(type, fields = {}) {
-      if (ready && ws.readyState === 1)
-        ws.send(JSON.stringify({ type, ...fields }));
+      for (const pane of panes) {
+        if (type === "expression" || type === "reset") pane.cancelReaction();
+        if (pane.reaction && (type === "mouthShape" || (type === "param" && isFacial(fields.id))))
+          pane.restoreFace();
+        if (type === "view") pane.view = { ...fields };
+        pane.send(type, fields);
+      }
     }
     function check(parent, name, text, checked, onchange) {
       const label = document.createElement("label"),
@@ -783,15 +803,13 @@
         send("motion", motion);
       });
     }
-    function configure() {
+    function configure(targets = panes) {
       const format = $("format");
-      if (format.value === "i420" && !drawRaw) {
-        drawRaw = rawRenderer(rawCanvas);
-        if (!drawRaw) {
-          format.options[1].disabled = true;
-          format.options[1].textContent = "I420 RAW（WebGL が必要）";
-          format.value = "jpeg";
-        }
+      if (format.value === "i420" && targets.some(p => !p.player.enableRaw())) {
+        format.options[1].disabled = true;
+        format.options[1].textContent = "I420 RAW（WebGL が必要）";
+        format.value = "jpeg";
+        targets = panes;
       }
       $("jpegQuality").disabled = format.value !== "jpeg";
       $("qualityValue").value = $("jpegQuality").value;
@@ -803,8 +821,7 @@
           Math.max(1, Math.round(+input.value)),
         );
       }
-      flushFrames();
-      send("config", {
+      const settings = {
         width,
         height: (width * 4) / 3,
         fps: +$("fps").value,
@@ -813,7 +830,11 @@
         maxError: +$("maxError").value,
         format: format.value,
         jpegQuality: +$("jpegQuality").value,
-      });
+      };
+      for (const pane of targets) {
+        pane.player.flushFrames();
+        pane.send("config", settings);
+      }
     }
     for (const w of [432, 648, 864, 1296])
       $("size").add(new Option(w + " × " + (w * 4) / 3, w, false, w === 648));
@@ -822,8 +843,8 @@
         new Option(n ? n + " px" : "オフ", n, false, n === 0.25),
       );
     for (const id of ["format", "size", "fps", "threads", "maxError"])
-      $(id).onchange = configure;
-    check("features", "simd", "SIMD", true, configure);
+      $(id).onchange = () => configure();
+    check("features", "simd", "SIMD", true, () => configure());
     $("jpegQuality").oninput = () => {
       $("qualityValue").value = $("jpegQuality").value;
       send("config", { jpegQuality: +$("jpegQuality").value });
@@ -857,6 +878,15 @@
       for (const key of Object.keys(obj)) delete obj[key];
     }
     const earNames = { earL: "画面左の耳", earR: "画面右の耳" };
+    const yawNames = { headYaw: "顔", bodyYaw: "体" };
+    for (const button of $("yawPresets").children) {
+      button.onclick = () => {
+        for (const input of $("yawParams").querySelectorAll("input")) {
+          input.value = Number(button.dataset.turn) * Number(input.max);
+          input.oninput();
+        }
+      };
+    }
     const legNames = {
       legL: "画面左・前後", kneeL: "画面左・膝",
       legR: "画面右・前後", kneeR: "画面右・膝",
@@ -898,45 +928,60 @@
         showGait(action);
         send("walk", { action, ...walkOptions() });
       });
-    $("character").onchange = () => {
-      chosen = $("character").value;
-      for (const id of Object.keys(earNames)) delete manual[id];
-      resetLegs();
-      $("legs").hidden = true;
-      clear(view);
-      clear(visibility);
-      send("character", { id: chosen });
-    };
-    function slider(id, min, max, value, change) {
+    $("character").onchange = () => active.choose($("character").value);
+    function slider(id, min, max, value, change, degrees) {
       const label = document.createElement("label"),
         input = document.createElement("input"),
         output = document.createElement("output");
       input.type = "range";
-      input.min = min;
-      input.max = max;
-      input.step = 0.01;
-      input.value = value;
-      input.oninput = () => {
-        output.value = (+input.value).toFixed(2);
-        change(+input.value);
+      const yaw = yawNames[id];
+      // With different head limits across tiles, show the shared percentage.
+      const scale = yaw ? (degrees ?? 100) : 1;
+      input.min = min * scale;
+      input.max = max * scale;
+      input.step = yaw && Number.isInteger(scale) ? 1 : 0.01;
+      input.disabled = scale === 0;
+      input.value = value * scale;
+      const display = () => {
+        output.value = yaw ? input.value + (degrees == null ? "%" : "°") : (+input.value).toFixed(2);
+        if (yaw) input.setAttribute("aria-valuetext", output.value);
       };
-      output.value = value.toFixed(2);
+      input.oninput = () => {
+        display();
+        if (yaw && mode !== "manual") $("modes").querySelector('[data-key="manual"]').click();
+        change(scale ? +input.value / scale : 0);
+      };
+      display();
       input.id = "param-" + id;
-      label.append(legNames[id] ?? earNames[id] ?? id, input, output);
-      $(legNames[id] ? "legParams" : earNames[id] ? "earParams" : "manual").append(label);
+      label.append(yaw ?? legNames[id] ?? earNames[id] ?? id, input, output);
+      $(yaw ? "yawParams" : legNames[id] ? "legParams" : earNames[id] ? "earParams" : "manual").append(label);
     }
-    function controls(m) {
+    function paintedViews() {
+      const supported = active?.info?.hasPaintedViews === true;
+      $("paintedViews").hidden = false;
+      $("painted").disabled = !supported;
+      $("painted").checked = supported && view.painted !== false;
+      $("paintedHint").textContent = supported
+        ? "対応キャラクターに反映されます。オフにすると顔の向きは左右最大21°になります。"
+        : "このキャラクターには左右45°の素材がありません。顔の向きは左右最大21°です。";
+    }
+    function controls() {
+      const live = panes.map(p => p.info).filter(Boolean);
+      if (!live.length) return;
+      // Offer every supported control. Each pane filters unsupported messages.
+      const union = key => [...new Map(live.flatMap(m => m[key]).map(v => [v.id, v])).values()];
+      const m = {
+        ...live[0],
+        parts: union("parts"), params: union("params"),
+        canWalk: live.some(m => m.canWalk),
+        canWalkInPlace: live.some(m => m.canWalkInPlace),
+        earPoses: live.find(m => m.earPoses)?.earPoses,
+      };
       $("legs").hidden = !(m.canWalk || m.canWalkInPlace);
       $("walkTitle").textContent = m.canWalk ? "歩行デモと脚の操作" : "歩行デモ（上半身）";
       $("gait").classList.toggle("portrait", !m.canWalk);
       $("gait").querySelector('[data-key="forward"]').hidden = !m.canWalk;
       $("home").hidden = !m.canWalk;
-      $("stream").classList.toggle("full", !!m.canWalk);
-      $("character").replaceChildren(
-        ...m.characters.map(
-          (c) => new Option(c.name, c.id, false, c.id === chosen),
-        ),
-      );
       $("parts").replaceChildren();
       for (const p of m.parts)
         check(
@@ -949,20 +994,27 @@
             send("part", { id: p.id, visible });
           },
         );
-      if (!view.preset) {
-        view.preset = "portrait";
-        send("view", view);
-      }
+      paintedViews();
+      $("painted").onchange = () => {
+        view.painted = $("painted").checked;
+        paintedViews();
+        for (const pane of panes) {
+          pane.view.painted = view.painted;
+          pane.send("view", { painted: view.painted });
+        }
+      };
       buttons("framing", ["full", "portrait", "face"],
         { full: "全身", portrait: "ポートレイト", face: "顔" },
         view.preset, (preset) => {
-          clear(view);
-          view.preset = preset;
+          view = { preset, painted: view.painted !== false };
           send("view", view);
+          paintedViews();
           sliders();
         });
       function sliders() {
         $("manual").replaceChildren();
+        $("yawParams").replaceChildren();
+        $("yaw").hidden = !m.params.some(p => yawNames[p.id]);
         $("legParams").replaceChildren();
         $("earParams").replaceChildren();
         $("ears").hidden = !m.params.some(p => earNames[p.id]);
@@ -971,18 +1023,20 @@
             id,
             id === "zoom" ? 0.2 : -2,
             id === "zoom" ? 4 : 2,
-            view[id] ?? (id === "zoom" ? 1 : 0),
+            active.view[id] ?? (id === "zoom" ? 1 : 0),
             (value) => {
-              view[id] = value;
+              view = { ...active.view, [id]: value };
               send("view", view);
             },
           );
         for (const p of m.params) {
           const ear = earNames[p.id] ? m.earPoses?.[expression]?.[p.id === "earL" ? 0 : 1] : undefined;
+          const sameLimit = yawNames[p.id] && live.every(info =>
+            info.params.find(q => q.id === p.id)?.maxDegrees === p.maxDegrees);
           slider(p.id, p.min, p.max, manual[p.id] ?? ear ?? p.default, (value) => {
             manual[p.id] = value;
             send("param", { id: p.id, value });
-          });
+          }, sameLimit ? p.maxDegrees : undefined);
         }
         showGait(gait);
       }
@@ -1002,7 +1056,7 @@
           expression,
           (id) => {
             for (const k of Object.keys(manual))
-              if (/^(eye|brow|mouth|ear)/.test(k)) delete manual[k];
+              if (isFacial(k)) delete manual[k];
             expression = id;
             mouth = null;
             send("expression", { id });
@@ -1045,7 +1099,7 @@
       point = { x: 0, y: 0 };
     window.onpointermove = (e) => {
       const now = performance.now();
-      if (now - lastPointer < 33) return;
+      if (now - lastPointer < 33 || (e.buttons & 2)) return;
       lastPointer = now;
       point = {
         x: (2 * e.clientX) / innerWidth - 1,
@@ -1053,69 +1107,125 @@
       };
       send("pointer", point);
     };
-    function connect() {
-      ready = false;
-      frameId = timestampUs = 0n;
-      intervalMs = null;
-      ws = new WebSocket(
-        (location.protocol === "https:" ? "wss://" : "ws://") +
-          location.host +
-          "/ws",
-      );
-      ws.binaryType = "arraybuffer";
-      ws.onmessage = (e) => {
-        if (typeof e.data !== "string") {
-          enqueue(e.data);
-          return;
-        }
-        const m = JSON.parse(e.data);
-        if (m.type === "stats") {
-          stats(m);
-          return;
-        }
-        if (m.type === "walk" && m.character === chosen) showGait(m.action);
-        if (m.type !== "hello") return;
-        $("version").textContent = m.version ? "v" + m.version : "";
-        flushFrames();
-        if (!ready) {
-          ready = true;
-          last = performance.now();
-          displayed = decodeMs = received = 0;
-          $("status").textContent = "配信中";
-          $("status").className = "live";
-          if (!m.characters.some((c) => c.id === chosen)) {
-            chosen = m.character;
-            resetLegs();
-            clear(view);
-            clear(visibility);
-          }
-          if (chosen !== m.character) send("character", { id: chosen });
-          if (gait !== "stop")
-            send("walk", { action: gait, ...walkOptions() });
-          configure();
-          send("motion", motion);
-          send("mode", { value: mode });
-          send("pointer", point);
-          send("expression", { id: expression });
-          if (mouth) send("mouthShape", { id: mouth });
-          for (const [id, value] of Object.entries(manual))
-            send("param", { id, value });
-          for (const [id, visible] of Object.entries(visibility))
-            send("part", { id, visible });
-          send("view", view);
-        }
-        if (m.character === chosen) controls(m);
-      };
-      ws.onclose = () => {
-        flushFrames();
-        ready = false;
-        $("status").className = "";
-        $("status").textContent = "再接続中";
-        setTimeout(connect, 1000);
-      };
+    function updateStatus() {
+      let online = 0;
+      for (const pane of panes) {
+        pane.tile.classList.toggle("connected", !!pane.ready);
+        if (pane.ready) online++;
+      }
+      $("status").className = online ? "live" : "";
+      $("status").textContent = panes.length === 1
+        ? (online ? "配信中" : "接続中")
+        : online + " / " + panes.length + " 配信中";
+      $("addTile").disabled = !characters.length;
+      $("sharedNote").hidden = panes.length === 1;
+      $("tiles").classList.toggle("multi", panes.length > 1);
     }
-    connect();
+
+    function updateCharacters(list) {
+      characters = list;
+      function fill(select, value) {
+        select.replaceChildren(...list.map(c => new Option(c.name, c.id, false, c.id === value)));
+      }
+      fill($("character"), active.id);
+      for (const pane of panes) {
+        fill(pane.select, pane.id);
+        pane.remove.setAttribute("aria-label", pane.select.selectedOptions[0]?.text + " の表示を削除");
+      }
+    }
+
+    function showMetrics() {
+      const values = active.player.values;
+      const name = active.select.selectedOptions[0]?.text;
+      $("statsName").textContent = name ? name + " の配信情報" : "配信情報";
+      if (!values) {
+        for (const item of $("metrics").querySelectorAll("strong")) item.textContent = "—";
+        return;
+      }
+      $("metrics").replaceChildren();
+      for (const [key, val] of Object.entries(values)) {
+        const box = document.createElement("span"), b = document.createElement("strong");
+        box.textContent = key;
+        b.textContent = val;
+        box.append(b);
+        $("metrics").append(box);
+      }
+    }
+    function syncViewInputs() {
+      for (const id of ["zoom", "panX", "panY"]) {
+        const input = $("param-" + id);
+        if (!input) continue;
+        input.value = active.view[id] ?? (id === "zoom" ? 1 : 0);
+        input.nextElementSibling.value = Number(input.value).toFixed(2);
+      }
+    }
+    // Keep the original viewer element IDs on the selected pane only.
+    function activate(pane) {
+      if (active === pane) return;
+      if (active) {
+        active.tile.classList.remove("active");
+        for (const el of active.tile.querySelectorAll("[id]")) el.removeAttribute("id");
+      }
+      active = pane;
+      $("transferStatus").hidden = true;
+      pane.tile.classList.add("active");
+      pane.player.canvas.id = "screen";
+      pane.player.rawCanvas.id = "rawScreen";
+      pane.player.stream.id = "stream";
+      $("character").value = pane.id;
+      paintedViews();
+      syncViewInputs();
+      showMetrics();
+    }
+
+    function layout() {
+      const grid = $("tiles");
+      const count = panes.length;
+      let cols = 1, best = 0;
+      // Maximize the height of a 3:4 frame after reserving the title bar.
+      const maxCols = count === 3 ? 3 : Math.ceil(Math.sqrt(count));
+      for (let n = 1; n <= maxCols && n * 148 <= grid.clientWidth + 10; n++) {
+        const rows = Math.ceil(count / n);
+        const width = (grid.clientWidth + 10) / n - 10;
+        const height = (grid.clientHeight + 10) / rows - 10;
+        const score = Math.min(width * 4 / 3, height - 40);
+        if (score > best) { best = score; cols = n; }
+      }
+      const rows = Math.ceil(count / cols);
+      const track = n => "calc((100% - " + (n - 1) * 10 + "px) / " + n + ")";
+      grid.style.setProperty("--min-grid", (rows * 154 - 10) + "px");
+      grid.style.setProperty("--tile-width", track(cols));
+      grid.style.setProperty("--tile-height", track(rows));
+    }
+    function addPane() {
+      const next = characters.find(c => !panes.some(p => p.id === c.id)) ?? characters[0];
+      const pane = new Pane(next?.id);
+      panes.push(pane);
+      $("tiles").append(pane.tile);
+      activate(pane);
+      if (characters.length) updateCharacters(characters);
+      showMetrics();
+      updateStatus();
+      layout();
+      $("tiles").scrollTop = $("tiles").scrollHeight;
+      pane.connect();
+    }
+    function removePane(pane) {
+      if (panes.length === 1) return;
+      const i = panes.indexOf(pane);
+      panes.splice(i, 1);
+      pane.close();
+      if (pane === active) activate(panes[Math.min(i, panes.length - 1)]);
+      if (gait === "forward" && !panes.some(p => p.forward)) showGait("stop");
+      updateStatus();
+      layout();
+      controls();
+    }
+    $("addTile").onclick = addPane;
+    new ResizeObserver(layout).observe($("tiles"));
+    addPane();
   </script>
+  <script src="/quality.js"></script>
   <script src="/generation.js"></script>
   <script src="/transfer.js"></script>
 </html>

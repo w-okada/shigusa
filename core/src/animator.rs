@@ -200,6 +200,12 @@ impl Animator {
         }
     }
     pub fn step(&mut self, dt: f64) -> Params {
+        self.sample(dt).0
+    }
+
+    /// The full-body gait turns the chest towards the planted feet. Retain
+    /// the requested orientation for portraits that can turn independently.
+    pub(crate) fn sample(&mut self, dt: f64) -> (Params, f64) {
         let elapsed = dt.clamp(0., 1.);
         let dt = dt.clamp(0., MAX_DT);
         self.transition(dt);
@@ -239,6 +245,7 @@ impl Animator {
             }
             Mode::Manual => {}
         }
+        let body_yaw = p[BODY_YAW];
         self.walk.step(elapsed, &mut p);
         if self.auto_blink {
             p[BLINK] = self.blink(dt)
@@ -254,6 +261,6 @@ impl Animator {
         } else {
             self.springs = Springs::default()
         }
-        p
+        (p, body_yaw)
     }
 }

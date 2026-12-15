@@ -2,6 +2,7 @@
   "format": "cpu-avatar",
   "version": 1,
   "name": "いと",
+  "portraitRig": "ito-v2",
   "canvas": {
     "width": 1530,
     "height": 2720
@@ -479,6 +480,7 @@
     }
   ],
   "tuning": {
-    "fixedFromY": 1397.6
+    "fixedFromY": 1397.6,
+    "classicYawHeight": 0.43
   }
 }

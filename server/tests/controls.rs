@@ -7,6 +7,7 @@ fn protocol() {
     std::fs::remove_dir_all(path).unwrap();
     a.id = "first".into();
     b.id = "second".into();
+    b.tuning.yaw_degrees = 30.;
     let cast = [a, b];
     let mut s = Session::new(&cast[0]);
     assert_eq!((s.format, s.jpeg_quality), (Format::Jpeg, 85));
@@ -65,6 +66,25 @@ fn protocol() {
         Some(true)
     );
     assert_eq!(s.index, 1);
+    let hello = s.hello(&cast, 1);
+    let limit = |id| {
+        hello["params"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == id)
+            .unwrap()["maxDegrees"]
+            .as_f64()
+    };
+    assert_eq!(hello["hasPaintedViews"], false);
+    assert_eq!(hello["view"]["painted"], false);
+    assert_eq!(limit("headYaw"), Some(21.));
+    assert_eq!(limit("bodyYaw"), None);
+    assert_eq!(
+        s.apply(r#"{"type":"view","painted":true}"#, &cast),
+        Some(false)
+    );
+    assert!(!s.settings.view.painted);
     assert_eq!(s.hello(&cast, 1)["view"]["preset"], "portrait");
     assert_eq!(s.settings.view.pan_x, 0.);
     assert_eq!(s.settings.width, 500);
@@ -100,7 +120,7 @@ fn view_presets_reset_adjustments_and_reject_invalid_updates() {
         assert_eq!(
             s.hello(&cast, 1)["view"],
             serde_json::json!({
-                "preset":name, "zoom":1.0, "panX":0.0, "panY":0.0
+                "preset":name, "painted":false, "zoom":1.0, "panX":0.0, "panY":0.0
             })
         );
         s.apply(

@@ -72,7 +72,8 @@ const hello = await avatar.connect();
 console.log(hello.character, hello.expressions);
 avatar.setMode("manual");
 avatar.setExpression("smile");
-avatar.setParam("headYaw", 0.3);
+avatar.setParam("headYaw", 1);    // 顔を画面右へ 45°（左右45°の描画が有効な場合）
+avatar.setParam("bodyYaw", 0.5);  // 上半身を画面右へ 22.5°
 avatar.setMouthShape("a");
 
 // 実際のアプリではルーム退出時などに呼ぶ。
@@ -81,6 +82,20 @@ function stop() {
   avatar.close();
 }
 ```
+
+### 顔と上半身の向き
+
+手動モードでは `headYaw` と `bodyYaw` を独立して指定できます。どちらも画面左が `-1`、正面が `0`、画面右が `1` です。各値は正面を基準にします。たとえば体を右に向けたまま顔だけ正面に戻すには、`avatar.setParam("headYaw", 0)` を呼びます。回転中も自動まばたき、表情、口形、`mouthOpen` によるリップシンクが使えます。
+
+`hello.hasPaintedViews` は左右45°用の素材が揃っているかを示します。対応キャラクターでは `hello.view.painted` が初期状態で `true` になり、最大角度は左右 45° です。非対応の場合は `painted: true` を送っても `false` のままで、顔の上限は最大 21° です。顔の上限はキャラクターごとに変更できます。`hello.params.find(p => p.id === "headYaw")?.maxDegrees` で上限を度数で取得できます。旧サーバーではこのフィールドが省略されます。追従・デモモードでは向きが自動制御されます。
+
+`avatar.setView({ painted: false })` で全キャラクターを従来の描画に切り替えられます。顔の上限は左右 21°（キャラクターの設定がこれより小さければその値）です。体は横幅と位置で向きを表現し、`bodyYaw` の `maxDegrees` は省略されます。`onHello` で切り替え後の上限を受け取れます。`painted: true` で標準描画に戻ります。`preset` を指定するときに `painted` を省くとキャラクターごとの初期値に戻るため、従来の描画を続けるには `avatar.setView({ preset: "face", painted: false })` のように指定してください。
+
+`painted` がオンで `hello.hasPaintedViews === true` のとき、`full`、`portrait`、`face` は正面と左右 45° の原画を使えます。旧形式の `layers-v1` では顔のベースと胴体を個別に補間します。WASM では `parts/turn_face_left.png`、`parts/turn_face_right.png`、`parts/turn_torso_left.png`、`parts/turn_torso_right.png` も配信してください。
+
+左右45°を選んで新規生成した人物の `keyed-v1` は、左右の斜め顔を収めた `parts/turn_head.png` と `parts/turn_torso_left.png`、`parts/turn_torso_right.png` を使います。WASM ではこの3枚も配信し、`avatar.json` の `headTurn` を保持してください。
+
+同梱の「いと」は専用の描画を使います。その場歩行と前進中も原画を使います。全身表示やズームアウトで腰まで映るときは、左右45°の全身原画を使い、体の向きに合わせてスカートのひだや膝、靴の側面まで描画します。前進時の移動先はカメラの方向です。パーツの表示状態を変更すると、角度の上限を保ったまま正面のパーツを変形して描画します。WASM で使う際は `preview.png` と `parts/turn_left.png`、`parts/turn_right.png` に加え、`ito-v2` では `parts/turn_full_left.png` と `parts/turn_full_right.png` も配信してください。
 
 ### フレームの所有権と時刻
 

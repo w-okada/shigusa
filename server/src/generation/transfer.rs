@@ -31,7 +31,7 @@ pub(super) fn routes() -> Router<Arc<Studio>> {
         .route("/api/characters", post(upload))
 }
 
-fn images(manifest: &Value) -> Result<BTreeSet<&str>> {
+pub(super) fn images(manifest: &Value) -> Result<BTreeSet<&str>> {
     let parts = manifest["parts"].as_array().context("parts")?;
     ensure!((1..=MAX_PARTS).contains(&parts.len()), "part count");
     let mut names = BTreeSet::new();
@@ -50,6 +50,7 @@ fn images(manifest: &Value) -> Result<BTreeSet<&str>> {
         );
         names.insert(path);
     }
+    names.extend(crate::avatar::turn_files(manifest["portraitRig"].as_str()));
     Ok(names)
 }
 
@@ -120,7 +121,7 @@ struct Import {
 
 fn unpack(data: &[u8], id: &str) -> Result<Import> {
     let mut zip = ZipArchive::new(Cursor::new(data))?;
-    ensure!(zip.len() <= MAX_PARTS + 3, "file count");
+    ensure!(zip.len() <= MAX_PARTS + 6, "file count");
     let has_preview = zip.index_for_name("preview.png").is_some();
     let mut remaining = MAX_ZIP;
     let mut read = |name: &str, limit: usize| -> Result<Vec<u8>> {
@@ -164,7 +165,7 @@ fn unpack(data: &[u8], id: &str) -> Result<Import> {
             && avatar.name.chars().count() <= 64,
         "character name"
     );
-    if has_preview {
+    if has_preview && !files.iter().any(|(path, _)| path == "preview.png") {
         let bytes = read("preview.png", MAX_ZIP)?;
         let mut reader = png::Decoder::new(bytes.as_slice()).read_info()?;
         ensure!(reader.output_buffer_size() <= MAX_ZIP, "preview size");
@@ -302,6 +303,7 @@ mod tests {
         let id = result["id"].as_str().unwrap();
         assert!(id.starts_with("imported-"));
         let saved = load(&app.assets.join(id)).unwrap();
+        assert!(saved.has_portrait_rig());
         assert_eq!(saved.name, "いと (2)");
         assert_eq!(app.cast.read().unwrap()[0].name, "いと");
         assert_eq!(app.cast.read().unwrap().len(), 2);
@@ -318,7 +320,14 @@ mod tests {
         let copy = unpack(&bytes, "copy").unwrap();
         assert_eq!(copy.avatar.name, saved.name);
         assert_eq!(copy.avatar.parts.len(), saved.parts.len());
-        assert!(copy.files.iter().any(|(path, _)| path == "preview.png"));
+        assert!(copy.avatar.has_portrait_rig());
+        for name in [
+            "preview.png",
+            "parts/turn_full_left.png",
+            "parts/turn_full_right.png",
+        ] {
+            assert!(copy.files.iter().any(|(path, _)| path == name));
+        }
         fs::remove_dir_all(&app.assets).unwrap();
     }
 

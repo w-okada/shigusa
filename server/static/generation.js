@@ -13,10 +13,15 @@
     master: "正面の母版を生成中",
     parts: "髪や顔、体のパーツを抽出中",
     variants: "まばたきと口の素材を生成中",
+    turns: "左右45°の顔と体を生成中",
+    calibrate: "顔の対応点を計算して変形を検査中",
     check: "パーツの位置と不足を検査中",
     convert: "アバターに変換中",
+    inspect: "顔と体を動かして品質を確認中",
   };
   const partNames = {
+    turn_head:"左右45°の顔",
+    turn_torso_left:"左45°の体", turn_torso_right:"右45°の体",
     design:"原画", master:"母版", hair_back:"後ろ髪", hair_side:"横髪", hair_front:"前髪",
     neck:"首", arms:"腕", torso:"胴体", body:"体", ears:"耳", face:"顔", head:"頭",
     nose:"鼻", eye_white:"白目", eye_line:"目の輪郭", iris:"虹彩", brows:"眉",
@@ -30,6 +35,33 @@
       return name + " " + attempt + "/" + status.max_attempts + " 回目" +
         (attempt > 1 ? "（再試行）" : "");
     }).join("、");
+  }
+  function showPreviews(keys = []) {
+    const list = $("previewList");
+    function count() {
+      $("partPreviews").hidden = !list.childElementCount;
+      $("previewCount").textContent = list.childElementCount + " 点";
+    }
+    // Keep loaded images and the scroll position across progress polls.
+    const tiles = new Map(Array.from(list.children, item => [item.dataset.key, item]));
+    for (const [key, item] of tiles) {
+      if (!keys.includes(key)) item.remove();
+    }
+    keys.forEach((key, index) => {
+      let item = tiles.get(key);
+      if (!item) {
+        item = document.createElement("li");
+        item.dataset.key = key;
+        const img = new Image();
+        img.alt = "";
+        img.onerror = () => { item.remove(); count(); };
+        img.src = api + "/" + job + "/parts/" + encodeURIComponent(key);
+        item.append(img, partNames[key] || key);
+      }
+      if (list.children[index] !== item)
+        list.insertBefore(item, list.children[index] || null);
+    });
+    count();
   }
   let mode = "upload", file = null, preview = null, job = null;
   let enabled = false, retry = false, pending = false;
@@ -75,6 +107,15 @@
   $("fromImage").onclick = () => choose("upload");
   $("fromText").onclick = () => choose("prompt");
   $("createForm").oninput = update;
+  function selectTurns() {
+    const turns = $("newPainted");
+    turns.disabled = $("newPreset").value !== "human";
+    if (turns.disabled) turns.checked = false;
+    $("turnFee").hidden = !turns.checked;
+    consent.checked = false;
+    update();
+  }
+  $("newPreset").onchange = $("newPainted").onchange = selectTurns;
 
   function selectFile(selected) {
     if (preview) URL.revokeObjectURL(preview);
@@ -111,6 +152,7 @@
   function display(state) {
     retry = state === "failed";
     const edit = state === "edit";
+    if (edit) showPreviews();
     const paid = retry || edit;
     const running = state === "running";
     $("createFields").hidden = !edit;
@@ -120,7 +162,8 @@
     if (dialog.open) dialog.scrollTop = 0;
     $("paidFields").hidden = start.hidden = !paid;
     $("createAnother").hidden = running || edit;
-    $("viewGenerated").hidden = state !== "ready";
+    $("viewGenerated").hidden = $("reviewGenerated").hidden = state !== "ready";
+    if (state !== "ready") qualityReview.preview(null);
     $("createButtons").hidden = running;
     start.textContent = retry ? "続きから再開" : "生成を開始";
     trigger.textContent = { edit:"＋ 作成", failed:"生成を確認", invalid:"生成を確認",
@@ -165,11 +208,18 @@
       }
       if (!res.ok) throw Error();
       const status = await res.json();
+      showPreviews(status.previews);
+      $("turnFee").hidden = !status.painted;
       const title = $("jobTitle"), detail = $("jobDetail"), bar = $("jobProgress");
       if (status.state === "ready") {
         display("ready");
         title.textContent = status.name + " が完成しました";
-        detail.textContent = status.parts + " パーツを登録しました。キャラクター一覧からも選択できます。";
+        detail.textContent = "描画用に " + status.parts + " パーツを登録しました。" + (status.painted ? "左右45°の描画に対応しています。" : "キャラクター一覧からも選択できます。");
+        if (status.inspection) {
+          const count = status.inspection.issues.length;
+          detail.textContent += count ? " 要確認 " + count + " 件" : " 自動検査完了";
+          qualityReview.preview(job, status.inspection);
+        }
         return;
       }
       if (status.state === "failed") {
@@ -178,8 +228,11 @@
         title.textContent = invalid ? "画像を読み込めませんでした" : "生成を完了できませんでした";
         detail.textContent = ({
           invalid:"PNG・JPEG・WebP の静止画を選択してください。長辺8192px、2400万画素まで対応しています。",
+          invalid_front:"正面の目・口・顎の位置を特定できませんでした。両目と口が見える正面の絵で作成してください。",
           no_key:"サーバーの .env に GEMINI_API_KEY を設定してから再開してください。",
-          incomplete:"必須素材が不足しています（" + (status.missing || []).map(k => partNames[k] || k).join("、") +
+          incomplete:status.missing?.includes("turn_head")
+            ? "左右45°の顔の検査に合格した画像がありません。再開時に保存済みの候補を再検査し、必要な画像だけ生成します。"
+            : "必須素材が不足しています（" + (status.missing || []).map(k => partNames[k] || k).join("、") +
             "）。再開時に保存済みの候補を再検査し、不足分だけ生成します。",
           starting:"サーバーの uv と Python の設定を確認してください。",
         })[status.stage] || (stages[status.stage] || "処理中") +
@@ -216,7 +269,7 @@
     update();
     start.textContent = "送信中…";
     const options = new URLSearchParams({
-      name: $("newName").value.trim(), mode, preset: $("newPreset").value,
+      name: $("newName").value.trim(), mode, preset: $("newPreset").value, painted: $("newPainted").checked,
     });
     const headers = {"X-Avatar-Generation":"confirm"};
     if (code.required) headers["X-Avatar-Code"] = code.value.trim();
@@ -243,14 +296,17 @@
   function resetCreation() {
     remember(null);
     $("createForm").reset();
+    selectTurns();
     selectFile(null);
     choose("upload");
     display("edit");
   }
   $("createAnother").onclick = resetCreation;
+  $("reviewGenerated").onclick = () => qualityReview.open(job, partNames);
+  $("reviewCharacter").onclick = () => qualityReview.open($("character").value, partNames);
   $("viewGenerated").onclick = () => {
     const selection = $("character");
-    if (!ready || !Array.from(selection.options).some((o) => o.value === job)) {
+    if (!active.ready || !Array.from(selection.options).some((o) => o.value === job)) {
       error("一覧の更新を待っています。少し待ってからもう一度お試しください。");
       return;
     }

@@ -1,5 +1,8 @@
 //! Long-running, paid generation runs outside the renderer. Only validated
 //! avatars are published, and existing cast indices stay stable for viewers.
+mod previews;
+mod quality;
+mod repair;
 mod transfer;
 
 use crate::{avatar::load, server::Cast};
@@ -33,6 +36,7 @@ struct Studio {
     code: String,
     generation_enabled: bool,
     importing: tokio::sync::Semaphore,
+    inspecting: Arc<tokio::sync::Semaphore>,
     active: Mutex<Option<String>>,
 }
 
@@ -75,8 +79,11 @@ pub(crate) fn routes(cast: Cast, assets: PathBuf, root: PathBuf) -> Router {
     Router::new()
         .route("/api/generation", get(config).post(start))
         .route("/api/generation/:id", get(status).post(resume))
+        .route("/api/generation/:id/parts/:key", get(previews::image))
+        .route("/api/generation/:id/inspection", get(previews::inspection))
         .layer(DefaultBodyLimit::max(MAX_IMAGE))
         .merge(transfer::routes())
+        .merge(repair::routes())
         .with_state(Arc::new(Studio {
             cast,
             assets,
@@ -85,6 +92,7 @@ pub(crate) fn routes(cast: Cast, assets: PathBuf, root: PathBuf) -> Router {
             code,
             generation_enabled,
             importing: tokio::sync::Semaphore::new(1),
+            inspecting: Arc::new(tokio::sync::Semaphore::new(1)),
             active: Mutex::new(None),
         }))
 }
@@ -149,6 +157,8 @@ struct Options {
     name: String,
     mode: String,
     preset: String,
+    #[serde(default)]
+    painted: bool,
 }
 
 fn job_path(app: &Studio, id: &str) -> Result<PathBuf, Error> {
@@ -164,13 +174,15 @@ fn job_path(app: &Studio, id: &str) -> Result<PathBuf, Error> {
     Err((StatusCode::NOT_FOUND, "生成履歴が見つかりません。"))
 }
 
+type Launch = (StatusCode, HeaderMap, Json<Value>);
+
 async fn start(
     State(app): State<Arc<Studio>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Query(options): Query<Options>,
     body: Bytes,
-) -> Result<(StatusCode, Json<Value>), Error> {
+) -> Result<Launch, Error> {
     authorize(&app, peer, &headers)?;
     let name = options.name.trim();
     if name.is_empty()
@@ -180,7 +192,13 @@ async fn start(
     {
         return Err((StatusCode::BAD_REQUEST, "名前と種類を確認してください。"));
     }
-    let mut request = json!({"name":name, "mode":options.mode, "preset":options.preset});
+    if options.painted && options.preset != "human" {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "左右45°の生成は人物のみ対応しています。",
+        ));
+    }
+    let mut request = json!({"name":name, "mode":options.mode, "preset":options.preset, "painted":options.painted});
     match options.mode.as_str() {
         "prompt" => {
             let prompt = std::str::from_utf8(&body).unwrap_or("").trim();
@@ -209,17 +227,18 @@ async fn resume(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     UrlPath(id): UrlPath<String>,
-) -> Result<(StatusCode, Json<Value>), Error> {
+) -> Result<Launch, Error> {
     authorize(&app, peer, &headers)?;
-    job_path(&app, &id)?;
+    if job_path(&app, &id)?.join("repair.json").exists() {
+        return Err((
+            StatusCode::CONFLICT,
+            "修復は品質確認画面で操作してください。",
+        ));
+    }
     launch(app, id, None)
 }
 
-fn launch(
-    app: Arc<Studio>,
-    id: String,
-    input: Option<(Value, Bytes)>,
-) -> Result<(StatusCode, Json<Value>), Error> {
+fn launch(app: Arc<Studio>, id: String, input: Option<(Value, Bytes)>) -> Result<Launch, Error> {
     let mut active = app.active.lock().unwrap();
     if active.is_some() {
         return Err((
@@ -239,6 +258,7 @@ fn launch(
             )
         })?;
     }
+    let headers = previews::grant(&dir, &id);
     *active = Some(id.clone());
     drop(active);
     let response = json!({"id":id});
@@ -248,7 +268,7 @@ fn launch(
         }
         *app.active.lock().unwrap() = None;
     });
-    Ok((StatusCode::ACCEPTED, Json(response)))
+    Ok((StatusCode::ACCEPTED, headers, Json(response)))
 }
 
 fn run(app: &Studio, id: &str, dir: &Path, input: Option<(Value, Bytes)>) -> Result<()> {
@@ -262,6 +282,20 @@ fn run(app: &Studio, id: &str, dir: &Path, input: Option<(Value, Bytes)>) -> Res
     // A nested directory keeps incomplete output out of startup discovery.
     let staging = app.assets.join(".building").join(id);
     fs::create_dir_all(&staging)?;
+    worker(app, dir, &staging, "shigusa_gen.worker")?;
+    let avatar = load(&staging)?;
+    let count = avatar.parts.len();
+    fs::write(dir.join("progress.json"), r#"{"stage":"inspect"}"#)?;
+    if let Err(e) = quality::record(&avatar, dir) {
+        eprintln!("inspection {id}: {e:#}");
+    }
+    fs::rename(&staging, app.assets.join(id))?;
+    app.cast.write().unwrap().push(avatar);
+    eprintln!("published {id} ({count} parts)");
+    Ok(())
+}
+
+fn worker(app: &Studio, dir: &Path, staging: &Path, module: &str) -> Result<()> {
     let log = fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -279,20 +313,15 @@ fn run(app: &Studio, id: &str, dir: &Path, input: Option<(Value, Bytes)>) -> Res
         cmd.arg("--env-file").arg(dotenv);
     }
     let exit = cmd
-        .args(["python", "-m", "shigusa_gen.worker"])
+        .args(["python", "-m", module])
         .arg(dir)
-        .arg(&staging)
+        .arg(staging)
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log)
         .status()
         .context("start uv")?;
     ensure!(exit.success(), "worker failed ({exit}), see worker.log");
-    let avatar = load(&staging)?;
-    let count = avatar.parts.len();
-    fs::rename(&staging, app.assets.join(id))?;
-    app.cast.write().unwrap().push(avatar);
-    eprintln!("published {id} ({count} parts)");
     Ok(())
 }
 
@@ -305,20 +334,31 @@ fn progress(dir: &Path) -> Value {
 
 async fn status(
     State(app): State<Arc<Studio>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     UrlPath(id): UrlPath<String>,
+    headers: HeaderMap,
 ) -> Result<Json<Value>, Error> {
     let running = app.active.lock().unwrap().as_ref() == Some(&id);
     if running && !app.jobs.join(&id).join("request.json").exists() {
         return Ok(Json(json!({"state":"running","stage":"starting"})));
     }
     let dir = job_path(&app, &id)?;
-    if let Some(a) = app.cast.read().unwrap().iter().find(|a| a.id == id) {
-        return Ok(Json(
-            json!({"state":"ready","name":a.name,"parts":a.parts.len()}),
-        ));
-    }
     let mut data = progress(&dir);
+    if let Ok(request) = fs::read(dir.join("request.json"))
+        && let Ok(request) = serde_json::from_slice::<Value>(&request)
+    {
+        data["painted"] = json!(request["painted"] == true);
+    }
     data["state"] = json!(if running { "running" } else { "failed" });
+    if let Some(a) = app.cast.read().unwrap().iter().find(|a| a.id == id) {
+        data = json!({"state":"ready","name":a.name,"parts":a.parts.len(),"painted":a.has_portrait_rig()});
+    }
+    if let Ok(bytes) = fs::read(dir.join("inspection.json")) {
+        data["inspection"] = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    }
+    if previews::allowed(&app, &dir, peer, &headers) {
+        data["previews"] = json!(previews::list(&dir));
+    }
     Ok(Json(data))
 }
 
@@ -336,8 +376,31 @@ mod tests {
             code: "test-code".into(),
             generation_enabled: true,
             importing: tokio::sync::Semaphore::new(1),
+            inspecting: Arc::new(tokio::sync::Semaphore::new(1)),
             active: Mutex::new(None),
         }
+    }
+
+    #[tokio::test]
+    async fn turns_are_opt_in_and_human_only() {
+        let mut options: Options = serde_json::from_value(json!({
+            "name": "test", "mode": "prompt", "preset": "creature"
+        }))
+        .unwrap();
+        assert!(!options.painted);
+        options.painted = true;
+        let mut headers = HeaderMap::new();
+        headers.insert("host", "localhost:8091".parse().unwrap());
+        headers.insert("x-avatar-generation", "confirm".parse().unwrap());
+        let result = start(
+            State(Arc::new(studio())),
+            ConnectInfo("127.0.0.1:8000".parse().unwrap()),
+            headers,
+            Query(options),
+            Bytes::from_static(b"test"),
+        )
+        .await;
+        assert_eq!(result.unwrap_err().0, StatusCode::BAD_REQUEST);
     }
 
     #[test]
