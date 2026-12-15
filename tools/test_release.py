@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from package_server import copy_characters
+from package_server import copy_characters, copy_guides
 from release import FIELDS, ROOT, load_release, sync_version
 
 
@@ -54,6 +54,18 @@ class ReleaseTest(unittest.TestCase):
                 (ROOT / name).read_text(encoding="utf-8"),
                 (self.root / name).read_text(encoding="utf-8"),
             )
+
+    def test_standalone_guide_links(self):
+        self.out.mkdir()
+        copy_guides(self.out)
+        readme = (self.out / "README.md").read_text(encoding="utf-8")
+        guide = (self.out / "docs/guide.md").read_text(encoding="utf-8")
+        self.assertIn("](docs/guide.md)", readme)
+        self.assertTrue((self.out / "docs/viewer.png").is_file())
+        self.assertNotIn("](docs/development.md", readme)
+        self.assertNotIn("](development.md", guide)
+        for key in load_release()["characters"]:
+            self.assertIn(f"](../assets/{key}/preview.png)", guide)
 
     def test_only_requested_and_referenced_files_are_bundled(self):
         def git(*args):

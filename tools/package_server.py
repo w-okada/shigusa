@@ -56,12 +56,24 @@ def copy_characters(root, directory, characters):
         print(f"Bundled {key} ({len(manifest['parts'])} parts)")
 
 
+def copy_guides(directory):
+    # Keep the user guide and its images usable offline. Developer resources
+    # live in the source repository, outside the standalone distribution.
+    repo = "https://github.com/w-okada/shigusa/blob/master/"
+    (directory / "docs").mkdir(exist_ok=True)
+    shutil.copy2(ROOT / "docs/viewer.png", directory / "docs")
+    for name in ("README.md", "docs/guide.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        text = text.replace("](../server/assets/", "](../assets/")
+        for link in ("docs/development.md", "sdk/typescript/README.md"):
+            relative = link.removeprefix("docs/") if name == "docs/guide.md" else link
+            text = text.replace(f"]({relative}", f"]({repo}{link}")
+        (directory / name).write_text(text, encoding="utf-8")
+
+
 def collect(directory, executable, release):
     shutil.copy2(executable, directory)
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    (directory / "README.md").write_text(
-        readme.replace("](server/assets/", "](assets/"), encoding="utf-8"
-    )
+    copy_guides(directory)
     shutil.copy2(ROOT / "release.json", directory)
     copy_characters(ROOT, directory, release["characters"])
 

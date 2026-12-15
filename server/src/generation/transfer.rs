@@ -285,11 +285,18 @@ mod tests {
 
     #[tokio::test]
     async fn transfers_work_without_generation_and_preserve_existing_characters() {
+        // Match main's canonical asset root, including Windows verbatim paths
+        // and the symlinked temporary directory on macOS.
         let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .canonicalize()
+            .unwrap()
             .join("assets/generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5");
         let mut app = studio();
         app.generation_enabled = false;
-        app.assets = std::env::temp_dir().join(format!("shigusa-{:032x}", rand::random::<u128>()));
+        app.assets = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("shigusa-{:032x}", rand::random::<u128>()));
         app.cast.write().unwrap().push(load(&source).unwrap());
         let app = Arc::new(app);
         let peer = ConnectInfo("192.168.1.2:8000".parse().unwrap());
