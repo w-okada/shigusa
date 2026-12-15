@@ -94,6 +94,17 @@ class ReleaseTest(unittest.TestCase):
         for key in load_release()["characters"]:
             self.assertIn(f"](../assets/{key}/preview.png)", guide)
 
+        for locale in (ROOT / "docs/i18n").iterdir():
+            localized = self.out / "docs/i18n" / locale.name
+            readme = (localized / "README.md").read_text(encoding="utf-8")
+            guide = (localized / "guide.md").read_text(encoding="utf-8")
+            self.assertIn("](guide.md)", readme)
+            self.assertIn("](../../viewer.png)", readme)
+            self.assertNotIn("](development.md", guide)
+            self.assertNotIn("](sdk.md", readme)
+            for key in load_release()["characters"]:
+                self.assertIn(f"](../../../assets/{key}/preview.png)", guide)
+
     def test_only_requested_and_referenced_files_are_bundled(self):
         def git(*args):
             subprocess.run(["git", *args], cwd=self.root, check=True)

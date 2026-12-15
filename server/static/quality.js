@@ -3,27 +3,32 @@
 // and never changes the live stream, including in multi-character mode.
 const qualityReview = (() => {
   const dialog = $("quality"), action = $("qAction"), angle = $("qAngle");
-  const names = ["通常", "まばたき", "開口", "笑顔", "全身", "歩行"];
-  const methods = {
-    adjust: ["位置を微調整", "顔幅に対する移動量です。マイナスで上に、プラスで下に移動します。"],
-    align: ["斜め顔の位置を調整", "左右の横位置と共通の高さを調整します。基準画像上のピクセル単位で、プラスは右または下に移動します。"],
-    garment: ["衣服の二重描画を補正", "襟やボタンの線を正面に合わせ、斜めの絵から陰影を取り込みます。"],
-    refit: ["保存済み素材から再構築", "生成時の素材から組み直します。左右45°の顔は対応点も再計算します。手動の位置調整はリセットされます。"],
-    regenerate: ["素材を1点だけ再生成（有料）", "ほかの保存済み素材は再利用します。再構築により手動の位置調整はリセットされます。"],
-  };
-  const adjustments = [
-    ["neck","neck","首"], ["eye_closed","blink","閉じた目"],
-    ["mouth_open","mouth","開いた口"], ["brow","brows","眉毛"],
-  ];
-  const stages = {
-    starting:"素材を準備中", garment:"衣服を補正中", regenerate:"選択した素材を生成中",
-    calibrate:"素材を組み直しています", inspect:"動作を検査中",
-  };
-  const failures = {
-    no_key:"サーバーに Gemini API キーが設定されていません。外部送信は行っていません。",
-    rejected:"素材を取得できなかったか、検査に合格しませんでした。自動再試行は行いません。",
-    invalid_head:"斜め顔と正面の位置が合いません。顔の素材を確認してください。",
-  };
+  let names, methods, adjustments, stages, failures;
+  function translateLabels() {
+    names = [t("neutral"), t("blink"), t("openMouth"), t("smile"), t("full"), t("walking")];
+    methods = {
+      adjust: [t("adjust"), t("adjustHint")],
+      align: [t("align"), t("alignHint")],
+      garment: [t("garment"), t("garmentHint")],
+      refit: [t("refit"), t("refitHint")],
+      regenerate: [t("regenerate"), t("regenerateHint")],
+    };
+    adjustments = [
+      ["neck","neck",t("neck")], ["eye_closed","blink",t("eyesClosed")],
+      ["mouth_open","mouth",t("mouthOpen")], ["brow","brows",t("eyebrows")],
+    ];
+    stages = {
+      starting:t("preparingAssets"), garment:t("fixingClothes"), regenerate:t("generatingPart"),
+      calibrate:t("rebuilding"), inspect:t("checkingMotion"),
+    };
+    failures = {
+      no_key:t("repairNoKey"),
+      rejected:t("rejected"),
+      invalid_head:t("invalidHead"),
+    };
+  }
+  translateLabels();
+  window.addEventListener("shigusa:language", translateLabels);
   let source, draft, before, after, row, timer, pollTimer, direction, epoch = 0;
   let labels, auth = {}, pending = false;
   const storage = id => "shigusa.trial." + id;
@@ -39,7 +44,7 @@ const qualityReview = (() => {
     if (paid) headers["X-Avatar-Generation"] = "confirm";
     const response = await fetch(path, {method, headers, cache:"no-store", body:JSON.stringify(data)});
     if (!response.ok) {
-      const error = Error(await response.text());
+      const error = Error(apiMessage(await response.text()));
       error.status = response.status;
       throw error;
     }
@@ -58,7 +63,8 @@ const qualityReview = (() => {
       ctx.clearRect(0,0,canvas.width,canvas.height);
       ctx.fillStyle = "#abb4c3";
       ctx.font = "16px system-ui";
-      ctx.fillText("歩行用の素材がありません",60,200);
+      ctx.textAlign = "center";
+      ctx.fillText(t("noWalk"),160,200,300);
       return;
     }
     canvas.getContext("2d").drawImage(sheet.img, col*w, mode*h, w, h, 0, 0, canvas.width, canvas.height);
@@ -72,7 +78,7 @@ const qualityReview = (() => {
   }
   function degrees(col) {
     const d = Math.round((col * 2 / (before.columns - 1) - 1) * before.limit * 10) / 10;
-    return d === 0 ? "正面" : (d < 0 ? "左 " : "右 ") + Math.abs(d) + "°";
+    return d === 0 ? t("front") : t(d < 0 ? "degreesLeft" : "degreesRight", Math.abs(d));
   }
   function draw() {
     const col = +angle.value;
@@ -86,7 +92,7 @@ const qualityReview = (() => {
   function stop() {
     clearInterval(timer);
     timer = null;
-    $("qPlay").textContent = "▶ 再生";
+    $("qPlay").textContent = t("play");
   }
   function select(mode, col) {
     stop();
@@ -96,7 +102,7 @@ const qualityReview = (() => {
   }
   function play() {
     if (timer) return stop();
-    $("qPlay").textContent = "Ⅱ 停止";
+    $("qPlay").textContent = t("pause");
     timer = setInterval(() => {
       if (+angle.value >= +angle.max) direction = -1;
       if (+angle.value <= 0) direction = 1;
@@ -108,11 +114,11 @@ const qualityReview = (() => {
   angle.oninput = () => select(row, +angle.value);
   function report() {
     const current = after || before, findings = $("qFindings");
-    $("qCount").textContent = (after ? "修復案 · " : "") + current.columns*current.rows + " カット";
+    $("qCount").textContent = (after ? t("draft") + " · " : "") + t("shots", current.columns * current.rows);
     findings.replaceChildren();
-    if (!current.issues.length) findings.textContent = "検査した項目に警告はありません。";
+    if (!current.issues.length) findings.textContent = t("noIssues");
     for (const item of current.issues) {
-      button("qFindings", item.message + " ›", () => {
+      button("qFindings", apiMessage(item.message) + " ›", () => {
         select(item.row, item.col);
         if (draft || item.fix === "regenerate") return;
         if (["adjust","garment","refit"].includes(item.fix) && [...action.options].some(o => o.value === item.fix)) {
@@ -148,7 +154,7 @@ const qualityReview = (() => {
       for (const key of options.targets) $("qPart").add(new Option(labels[key] || key,key));
       $("qAdjust").replaceChildren();
       if (options.align) {
-        for (const [key,title] of [["left","左向きの横"],["right","右向きの横"],["height","高さ"]]) {
+        for (const [key,title] of [["left",t("leftOffset")],["right",t("rightOffset")],["height",t("height")]]) {
           addSlider(key,title,30,"px");
         }
       }
@@ -157,8 +163,8 @@ const qualityReview = (() => {
         addSlider(key,title,12,"%");
       }
       $("qAvailability").textContent = options.targets.length
-        ? "元のキャラクターを残して比較できます。"
-        : "対応する生成履歴または生成ツールがないため、素材の再生成はできません。";
+        ? t("compare")
+        : t("noHistory");
       changeAction();
     }
     report();
@@ -169,7 +175,7 @@ const qualityReview = (() => {
     const out = document.createElement("output");
     input.type = "range"; input.min = -max; input.max = max; input.value = 0;
     input.name = key; input.id = "qShift-" + key;
-    input.setAttribute("aria-label", title + "の移動量");
+    input.setAttribute("aria-label", t("offset", title));
     out.value = "0" + unit;
     label.dataset.method = unit === "px" ? "align" : "adjust";
     input.oninput = () => { out.value = input.value + unit; update(); };
@@ -191,8 +197,8 @@ const qualityReview = (() => {
     for (const label of $("qAdjust").children) label.hidden = label.dataset.method !== op;
     $("qPaid").hidden = op !== "regenerate";
     $("qConsent").checked = false;
-    $("qDescription").textContent = methods[op]?.[1] || "このキャラクターは確認のみご利用いただけます。";
-    $("qTry").textContent = op === "regenerate" ? "1回生成して比較" : "無料で修復案を作成";
+    $("qDescription").textContent = methods[op]?.[1] || t("inspectOnly");
+    $("qTry").textContent = op === "regenerate" ? t("tryOnce") : t("freeRepair");
     update();
   }
   action.onchange = changeAction;
@@ -225,21 +231,21 @@ const qualityReview = (() => {
       if (token !== epoch) return;
       if (data.source !== source) return resetTrial();
       if (data.state === "running") {
-        trialState(stages[data.stage] || "修復案を作成中", "この画面を閉じても処理は続きます。");
+        trialState(stages[data.stage] || t("repairing"), t("backgroundRepair"));
         pollTimer = setTimeout(poll, 1200);
       } else if (data.state === "failed") {
-        trialState("修復案を作成できませんでした", failures[data.stage] || "登録済みのキャラクターは変更されていません。素材やサーバーの設定を確認してください。", true);
+        trialState(t("repairFailed"), failures[data.stage] || t("unchanged"), true);
       } else {
         const result = await decode(data);
         if (token !== epoch) return;
         after = result;
         controls();
-        trialState("修復案ができました", "同じ角度で比較できます。保存すると一覧に追加され、元のキャラクターも残ります。",true,true);
+        trialState(t("repairReady"), t("compareHint"),true,true);
       }
     } catch (err) {
       if (token !== epoch) return;
       if (err.status === 404) return resetTrial();
-      trialState("状態を確認できません",err.message,false,false,true);
+      trialState(t("statusFailed"),err.message,false,false,true);
     }
   }
   $("qRefresh").onclick = poll;
@@ -266,7 +272,7 @@ const qualityReview = (() => {
         if (token !== epoch) return;
         draft = result.id;
         controls();
-        trialState("修復案を準備中","元のキャラクターは変更しません。");
+        trialState(t("preparingRepair"),t("keepOriginal"));
         poll();
       } else if (kind === "save") {
         const result = await request(api(draft)+"/save","POST");
@@ -293,7 +299,7 @@ const qualityReview = (() => {
   $("qSave").onclick = () => mutate("save");
   $("qDiscard").onclick = () => mutate("discard");
   async function inspect(token) {
-    message("確認用の画像を描画しています…");
+    message(t("rendering"));
     try {
       const result = await decode(await request(api(source)));
       if (token !== epoch) return;
@@ -306,7 +312,7 @@ const qualityReview = (() => {
       direction = 1;
       row = 0;
       controls();
-      if (draft) { trialState("修復案を確認中",""); poll(); }
+      if (draft) { trialState(t("checkingRepair"),""); poll(); }
       if (!matchMedia("(prefers-reduced-motion: reduce)").matches) play();
     } catch (err) {
       if (token !== epoch) return;

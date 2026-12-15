@@ -279,7 +279,7 @@ if __name__ == "__main__":
             executable_path=os.getenv("CHROMIUM"), args=["--enable-unsafe-swiftshader"]
         )
         run(
-            browser.new_page(viewport={"width": 1280, "height": 880}),
+            browser.new_page(locale="ja-JP", viewport={"width": 1280, "height": 880}),
             args.url,
             args.out,
         )

@@ -1,119 +1,129 @@
 # Shigusa
 
-**あなたの AI エージェントに、顔と表情を。**
+English · [日本語](docs/i18n/ja/README.md) · [简体中文](docs/i18n/zh-Hans/README.md) · [繁體中文](docs/i18n/zh-Hant/README.md) · [한국어](docs/i18n/ko/README.md) · [Español](docs/i18n/es/README.md) · [Português (Brasil)](docs/i18n/pt-BR/README.md) · [Français](docs/i18n/fr/README.md) · [Deutsch](docs/i18n/de/README.md) · [Italiano](docs/i18n/it/README.md) · [Русский](docs/i18n/ru/README.md) · [العربية](docs/i18n/ar/README.md) · [हिन्दी](docs/i18n/hi/README.md) · [Bahasa Indonesia](docs/i18n/id/README.md) · [Bahasa Melayu](docs/i18n/ms/README.md) · [বাংলা](docs/i18n/bn/README.md)
 
-Shigusa は、**一枚絵から作った 2D アバターをリアルタイムで動かして配信する軽量な映像サーバー**です。音声で会話する AI に、話すときの口の動きや、相手の話を聞くときの表情を加えられます。
+**Give your AI agent a face.**
 
-**1 台のサーバーから、CPU だけで複数のセッションに同時配信できます。** WebSocket 接続ごとに表情や口の動きを制御できるので、同じキャラクターあるいは異なるキャラクターを使って複数の利用者に別々の応答を返せます。
+Shigusa is a lightweight video server that animates a 2D avatar from a single illustration. Your voice assistant can move its lips as it speaks and change expression as it listens.
 
-アプリは描画済みの映像を WebSocket で受け取ります。ブラウザでの表示には **JPEG**、WebRTC の映像入力には **I420** が使えます。
+**One server can stream multiple sessions using only the CPU.** Each WebSocket connection controls its own avatar. Different users can talk to the same character or to different characters at the same time.
 
-[ダウンロード](#ダウンロード) · [起動する](#起動する) · [操作ガイド](docs/guide.md) · [キャラクターを作る](#キャラクターを作る) · [TypeScript SDK](#開発者向け)
+Your app receives rendered video over WebSocket. Use **JPEG** for browser display or **I420** for WebRTC video input.
 
-![Shigusa の操作画面。「いと」「たろう」「こと」「ジン」を並べ、右側で表情や顔の向きを操作できます。](docs/viewer.png)
+[Download](#download) · [Start the server](#start) · [User guide](docs/guide.md) · [Create a character](#create) · [TypeScript SDK](#developers)
 
-## こんな使い方ができます
+![The Shigusa viewer showing four characters and the controls for expressions and head movements](docs/viewer.png)
 
-| 用途                  | 使い方                                                                                                                   |
+## What can you build?
+
+| Use case | How it works |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| AI 受付や語学レッスン | 音声ボットの発話に合わせてアバターの口を動かし、WebRTC で通話相手に映像と音声を届けます。                                |
-| Web サイトの案内役    | ブラウザで受信した JPEG を次々に表示します。サイト側にキャラクターの素材や専用の描画エンジンを組み込む必要はありません。 |
-| 複数の AI による対談  | 登場人物ごとに WebSocket を接続します。話し手の口を動かしながら、聞き手の顔を話し手に向けられます。                      |
+| AI receptionist or language tutor | Match the avatar’s mouth to speech and send audio and video to the caller over WebRTC. |
+| Website guide | Display incoming JPEG frames in the browser. Shigusa handles the assets and rendering on the server. |
+| A conversation between AI agents | Open one WebSocket per character. Animate the speaker’s mouth and turn the listener toward the speaker. |
 
-## 映像配信の仕組み
+## How streaming works
 
-一枚絵や文章から素材を一度作れば、配信中は Rust 製の描画エンジンがアバターを動かします。描画に GPU や生成 AI の呼び出しは不要です。
+Create the character once from an illustration or a text prompt. During streaming, the Rust renderer runs on the CPU without a GPU or generative AI calls.
 
 ```mermaid
 flowchart LR
-    S["Shigusa<br/>CPU で描画"] -->|WebSocket · JPEG| B["ブラウザ"]
-    S -->|WebSocket · I420| A["AI ボット"]
-    A -.->|表情・口の動き| S
-    A -->|映像と音声| W["WebRTC クライアント"]
-    W -->|WebRTC| U["通話相手"]
+    S["Shigusa<br/>CPU renderer"] -->|WebSocket · JPEG| B["Browser"]
+    S -->|WebSocket · I420| A["AI bot"]
+    A -.->|Expressions and lip sync| S
+    A -->|Audio and video| W["WebRTC client"]
+    W -->|WebRTC| U["Remote peer"]
 ```
 
-- **JPEG** は画像を圧縮して送るため、転送量を抑えられます。同梱のブラウザビューアでは標準でこちらを使います。
-- **I420** は無圧縮の映像です。I420 に対応する WebRTC の映像入力に、JPEG の展開や色変換をせずに渡せます。転送量が多いため、Shigusa とボットを同じマシンで動かす場合に向いています。
+- **JPEG** compresses frames to reduce bandwidth. This is the default in the browser viewer.
+- **I420** sends uncompressed video. Pass the frames directly to a compatible WebRTC video source without JPEG decoding or color conversion. For best results, run the bot and Shigusa on the same machine to keep the high bandwidth traffic local.
 
-WebRTC クライアントには、たとえば LiveKit の SDK を使えます。AI ボットに組み込む場合は、Shigusa から受け取った映像をボット側で音声と同期させ、通話相手に配信します。
+The bot synchronizes the video with audio and streams both to the caller through a WebRTC client such as the LiveKit SDK.
 
-### 4 セッション同時配信時の CPU 負荷
+### CPU usage with four simultaneous sessions
 
-Core i9-14900KF で「いと」のデモを同時配信したところ、どちらの描画設定でも **4 接続すべてで 648 × 864・約 30 fps** を維持しました。表は 4 接続を合わせた Shigusa サーバーの平均 CPU 使用量です。
+On a Core i9-14900KF, all four connections sustained **about 30 fps at 648 × 864** with the demo for 「いと」. The table shows average server CPU usage across all four connections.
 
-| 映像形式 | 左右 45° 描画オン | オフ（最大 21°） | オフ時の負荷削減率 |
+| Format | 45° turns enabled | Disabled (21° limit) | CPU reduction |
 | -------- | -----------------: | ----------------: | -----------------: |
-| JPEG     | 論理 CPU 1.10 個分 |         0.84 個分 |             約 24% |
-| I420     | 論理 CPU 1.09 個分 |         0.96 個分 |             約 12% |
+| JPEG | 1.10 logical CPUs | 0.84 logical CPUs | 24% |
+| I420 | 1.09 logical CPUs | 0.96 logical CPUs | 12% |
 
-大きく横を向く動きが必要なときは「左右45°の描画を使う」をオンにします。正面を向いた会話が中心なら、オフにすると CPU 負荷を抑えられます。[1 接続との比較・測定条件](docs/development.md#複数セッションの配信負荷)
+Enable 45° turns for wider movements. For mostly front-facing conversations, disable them to reduce CPU usage. [Test conditions and single-session results](docs/development.md#benchmarks)
 
-## ダウンロード
+<a id="download"></a>
 
-「いと」をはじめとする 13 体を同梱しています。開発ツールや API キーを用意せずに、すぐに動かして試せます。
+## Download
 
-以下のリンクからお使いのパソコンに合う最新版をダウンロードできます。リポジトリが非公開の場合は、閲覧権限のある GitHub アカウントでログインしてください。
+Start with any of the 13 bundled characters. No development tools or API key are required.
 
-| パソコン               | ダウンロード                           |
+Download the latest build for your computer. For a private repository, sign in to a GitHub account with access.
+
+| Computer | Download |
 | ---------------------- | -------------------------------------- |
-| Windows（Intel・AMD）  | [Windows x64][windows-x64]             |
-| Mac（M シリーズ）      | [Mac 用 Apple シリコン版][macos-arm64] |
-| Mac（Intel）           | [Mac 用 Intel 版][macos-x64]           |
-| Linux（Intel・AMD）    | [Linux x64][linux-x64]                 |
-| Linux（ARM 64 ビット） | [Linux ARM64][linux-arm64]             |
+| Windows (Intel, AMD) | [Windows x64][windows-x64] |
+| Mac (M Series) | [Apple Silicon for Mac][macos-arm64] |
+| Mac（Intel） | [Intel version for Mac][macos-x64] |
+| Linux (Intel, AMD) | [Linux x64][linux-x64] |
+| Linux (ARM 64 bit) | [Linux ARM64][linux-arm64] |
 
-Mac の種類は画面左上の Apple メニューから「この Mac について」で確認できます。
+You can check your Mac type by selecting "About This Mac" from the Apple menu on the top left of the screen.
 
-[リリース一覧](https://github.com/w-okada/shigusa/releases) から過去のバージョンや、ダウンロードしたファイルの確認に使える `SHA256SUMS` も取得できます。
+[GitHub Releases](https://github.com/w-okada/shigusa/releases) also provides earlier versions and the `SHA256SUMS` file to verify downloads.
 
-## 起動する
+<a id="start"></a>
 
-1. ダウンロードしたファイル（Windows は `.zip`、Mac・Linux は `.tar.gz`）を展開します。**`assets` フォルダーと `shigusa`（Windows は `shigusa.exe`）が並んでいる場所**を開きます。
-2. その場所でターミナルを開き、下のコマンドを 1 つ実行します。
-3. ターミナルは開いたまま、ブラウザで **[http://127.0.0.1:8090/](http://127.0.0.1:8090/)** を開きます。「いと」が表示されたら準備完了です。
+## Start the server
 
-**Windows（PowerShell）**
+1. Extract the archive (`.zip` on Windows, `.tar.gz` on Mac and Linux). Find the folder containing both `assets` and `shigusa` (`shigusa.exe` on Windows).
+2. Open a terminal in that location and run one of the following commands.
+3. Keep the terminal open. Visit [http://127.0.0.1:8090/](http://127.0.0.1:8090/) in your browser. You should see 「いと」.
 
-エクスプローラーのアドレス欄に `powershell` と入力して Enter を押します。
+**Windows (PowerShell)**
+
+Type `powershell` in the File Explorer address bar and press Enter.
 
 ```powershell
 .\shigusa.exe serve --host 127.0.0.1 --project-root .
 ```
 
-**Mac・Linux**
+**Mac and Linux**
 
-ターミナルで `cd` と半角スペースを入力し、展開したフォルダーをドラッグして Enter を押します。
+In Terminal, type `cd` followed by a space. Drag the extracted folder into the terminal and press Enter.
 
 ```sh
 ./shigusa serve --host 127.0.0.1 --project-root .
 ```
 
-終了するときはターミナルで **Ctrl + C** を押します。次回は手順 2 から始めます。
+To exit, press **Ctrl + C** in the terminal. Next time, start with step 2.
 
-## 動かしてみる
+## Try the controls
 
-まず右側の **「デモ」** を押してみてください。キャラクターが会話するように動きます。マウスの動きに戻すには **「追従」** を選びます。
+Choose **Demo** to see the character in conversation. Select **Follow pointer** to switch back to mouse control. Use the language menu at the top to change the interface.
 
-| やりたいこと               | 操作                                                                              |
+| Goal | Action |
 | -------------------------- | --------------------------------------------------------------------------------- |
-| 表情を変える               | 「表情」から選びます。キャラクターをクリックすると約 3 秒だけランダムに変わります |
-| 顔を大きく見る             | 「画角」で「顔」を選ぶか、マウスホイールで拡大します                              |
-| 表示位置を変える           | 右ボタンを押しながらドラッグします。「ポートレイト」で元の位置に戻せます          |
-| 歩かせる                   | 「全身」を選び、「その場歩行」または「前進（6歩）」を押します                     |
-| ほかのキャラクターと並べる | 「＋ 表示を追加」を押し、各画面の上で名前を選びます                               |
+| Change expression | Pick an expression or click the character for a random expression lasting about three seconds. |
+| Zoom in | Select Face under Framing or use the mouse wheel. |
+| Move the image | Drag with the right mouse button. Choose Portrait to reset the view. |
+| Walk | Select Full body, then Walk in place or Walk forward (6 steps). |
+| Show several characters | Select Add view and choose a name at the top of each tile. |
 
-[13 体のプレビューと詳しい操作方法](docs/guide.md) · [キャラクターの保存と読み込み](docs/guide.md#キャラクターのダウンロードとアップロード) · [困ったとき](docs/guide.md#困ったとき)
+[Character previews and controls](docs/guide.md) · [Save and load characters](docs/guide.md#transfer) · [Troubleshooting](docs/guide.md#troubleshooting)
 
-## キャラクターを作る
+<a id="create"></a>
 
-自分のイラストや文章から作るには、[生成ツールの準備](docs/guide.md#作成の準備) が必要です。準備ができたら「＋ 作成」で画像または文章を指定します。**新規生成では画像や文章が Google に送信され、Gemini API の利用料がかかります。**
+## Create a character
 
-完成したら [品質確認・修復](docs/guide.md#動きを確認して修復する) で、まばたきや横を向いたときの見え方を確認できます。元のキャラクターを残して修復版を保存できます。
+[Set up the generation tools](docs/guide.md#setup), select Create and provide an image or text. **Generation sends images and text to Google and incurs Gemini API charges.**
 
-## 開発者向け
+Use [Inspect and repair](docs/guide.md#inspect) to check blinks and turns. Save a repaired copy while keeping the original.
 
-TypeScript SDK を使うと、Node.js やブラウザからアバターを操作できます。次の例では、起動中の Shigusa に接続し、笑顔のアバターの映像を I420 で受け取ります。
+<a id="developers"></a>
+
+## For developers
+
+Control an avatar from Node.js or the browser using the TypeScript SDK. This example connects to a running Shigusa server and receives I420 frames of a smiling avatar.
 
 ```ts
 import { ShigusaClient } from "@shigusa/client";
@@ -125,21 +135,21 @@ const avatar = new ShigusaClient({
 });
 
 avatar.onFrame(frame => {
-  // frame.payload に I420 の映像が 1 フレームずつ届きます。
+  // frame.payload contains one I420 frame.
   console.log(frame.width, frame.height, frame.payload.byteLength);
 });
 
 await avatar.connect();
 avatar.setMode("manual");
 avatar.setExpression("smile");
-// 通話の終了時に avatar.close() を呼びます。
+// Call avatar.close() when the call ends.
 ```
 
-アプリ内で描画したい場合は、同じ SDK から WebAssembly（WASM）を使い、サーバーを起動せずに動かすこともできます。
+You can also render locally with WebAssembly (WASM) using the same SDK without running a server.
 
-- [ソースから起動する](docs/development.md#ソースから起動する) · [配布版を作る](docs/development.md#配布版を作る)
-- [TypeScript SDK をダウンロード][typescript]（`shigusa-client.tgz`） · [SDK の使い方](sdk/typescript/README.md)
-- [WebSocket と WASM](docs/development.md#typescript-アプリから使う) · [映像データの仕様](docs/development.md#avf1-のフレーム構造)
+- [Build from source](docs/development.md#build) · [Package a release](docs/development.md#packaging)
+- [Download the TypeScript SDK][typescript] (`shigusa-client.tgz`) · [SDK guide](sdk/typescript/README.md)
+- [WebSocket and WASM](docs/development.md#typescript) · [Video frame format](docs/development.md#avf1)
 
 [windows-x64]: https://github.com/w-okada/shigusa/releases/latest/download/shigusa-windows-x64.zip
 [macos-arm64]: https://github.com/w-okada/shigusa/releases/latest/download/shigusa-macos-arm64.tar.gz

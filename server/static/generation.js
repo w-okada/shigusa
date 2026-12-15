@@ -7,40 +7,44 @@
   const start = $("startGeneration");
   const consent = $("paidConsent");
   const code = $("accessCode");
-  const stages = {
-    starting: "準備中",
-    design: "原画を生成中",
-    master: "正面の母版を生成中",
-    parts: "髪や顔、体のパーツを抽出中",
-    variants: "まばたきと口の素材を生成中",
-    turns: "左右45°の顔と体を生成中",
-    calibrate: "顔の対応点を計算して変形を検査中",
-    check: "パーツの位置と不足を検査中",
-    convert: "アバターに変換中",
-    inspect: "顔と体を動かして品質を確認中",
-  };
-  const partNames = {
-    turn_head:"左右45°の顔",
-    turn_torso_left:"左45°の体", turn_torso_right:"右45°の体",
-    design:"原画", master:"母版", hair_back:"後ろ髪", hair_side:"横髪", hair_front:"前髪",
-    neck:"首", arms:"腕", torso:"胴体", body:"体", ears:"耳", face:"顔", head:"頭",
-    nose:"鼻", eye_white:"白目", eye_line:"目の輪郭", iris:"虹彩", brows:"眉",
-    mouth_closed:"閉じた口", mouth_open:"開いた口", eye_closed:"閉じた目",
-    variant_eyes_closed:"閉じ目の母版", variant_mouth_open:"開いた口の母版",
-  };
+  let stages, partNames;
+  function translateLabels() {
+    stages = {
+      starting: t("preparing"),
+      design: t("designStage"),
+      master: t("masterStage"),
+      parts: t("partsStage"),
+      variants: t("variantsStage"),
+      turns: t("turnsStage"),
+      calibrate: t("calibrateStage"),
+      check: t("checkStage"),
+      convert: t("convertStage"),
+      inspect: t("inspectStage"),
+    };
+    partNames = {
+      turn_head:t("turnHead"),
+      turn_torso_left:t("turnTorsoLeft"), turn_torso_right:t("turnTorsoRight"),
+      design:t("design"), master:t("master"), hair_back:t("hairBack"), hair_side:t("hairSide"), hair_front:t("hairFront"),
+      neck:t("neck"), arms:t("arms"), torso:t("torso"), body:t("body"), ears:t("ears"), face:t("face"), head:t("head"),
+      nose:t("nose"), eye_white:t("eyeWhite"), eye_line:t("eyeLine"), iris:t("iris"), brows:t("brows"),
+      mouth_closed:t("mouthClosed"), mouth_open:t("mouthOpen"), eye_closed:t("eyesClosed"),
+      variant_eyes_closed:t("blinkReference"), variant_mouth_open:t("mouthReference"),
+    };
+  }
+  translateLabels();
+  window.addEventListener("shigusa:language", translateLabels);
   function attemptText(status) {
     return Object.entries(status.active || {}).map(([key, attempt]) => {
       const name = partNames[key] || key;
-      if (!attempt) return name + "の保存済み候補を再検査中";
-      return name + " " + attempt + "/" + status.max_attempts + " 回目" +
-        (attempt > 1 ? "（再試行）" : "");
-    }).join("、");
+      if (!attempt) return t("recheck", name);
+      return t(attempt > 1 ? "repeat" : "attempt", name, attempt, status.max_attempts);
+    }).join(t("separator"));
   }
   function showPreviews(keys = []) {
     const list = $("previewList");
     function count() {
       $("partPreviews").hidden = !list.childElementCount;
-      $("previewCount").textContent = list.childElementCount + " 点";
+      $("previewCount").textContent = t("previewCount", list.childElementCount);
     }
     // Keep loaded images and the scroll position across progress polls.
     const tiles = new Map(Array.from(list.children, item => [item.dataset.key, item]));
@@ -125,9 +129,9 @@
     error();
     if (selected) {
       if (!["image/png","image/jpeg","image/webp"].includes(selected.type))
-        error("PNG、JPEG、WebP の一枚絵を選択してください。");
+        error(t("fileFormat"));
       else if (!selected.size || selected.size > 10 * 1024 * 1024)
-        error("空のファイルや10 MBを超える画像は使用できません。");
+        error(t("fileSize"));
       else {
         file = selected;
         preview = URL.createObjectURL(file);
@@ -136,7 +140,7 @@
     }
     $("sourcePreview").hidden = !file;
     $("uploadIcon").style.display = file ? "none" : "";
-    $("fileLabel").textContent = file ? file.name + "（変更）" : "画像を選択、またはここにドロップ";
+    $("fileLabel").textContent = file ? t("changeFile", file.name) : t("chooseImage");
     update();
   }
   $("sourceFile").onchange = (e) => selectFile(e.target.files[0]);
@@ -149,7 +153,9 @@
     selectFile(e.dataTransfer.files[0]);
   };
 
+  let currentState = "edit";
   function display(state) {
+    currentState = state;
     retry = state === "failed";
     const edit = state === "edit";
     if (edit) showPreviews();
@@ -165,9 +171,9 @@
     $("viewGenerated").hidden = $("reviewGenerated").hidden = state !== "ready";
     if (state !== "ready") qualityReview.preview(null);
     $("createButtons").hidden = running;
-    start.textContent = retry ? "続きから再開" : "生成を開始";
-    trigger.textContent = { edit:"＋ 作成", failed:"生成を確認", invalid:"生成を確認",
-      running:"生成中…", ready:"生成完了" }[state];
+    start.textContent = retry ? t("resume") : t("start");
+    trigger.textContent = { edit:t("create"), failed:t("checkJob"), invalid:t("checkJob"),
+      running:t("generating"), ready:t("complete") }[state];
     consent.checked = false;
     update();
   }
@@ -178,11 +184,11 @@
       enabled = config.enabled;
       $("accessField").hidden = !config.needCode;
       code.required = config.needCode;
-      if (!enabled) error("生成ツールが無効です。サーバーの設定を確認してください。");
-      else if (config.busy && !job) error("別の生成が進行中です。完了後に開始できます。");
+      if (!enabled) error(t("disabled"));
+      else if (config.busy && !job) error(t("busy"));
     } catch {
       enabled = false;
-      error("サーバーとの接続を確認してください。");
+      error(t("connection"));
     }
     update();
   }
@@ -203,7 +209,7 @@
       if (res.status === 404) {
         remember(null);
         display("edit");
-        error("前回の生成履歴が見つかりません。");
+        error(t("previousMissing"));
         return;
       }
       if (!res.ok) throw Error();
@@ -213,11 +219,11 @@
       const title = $("jobTitle"), detail = $("jobDetail"), bar = $("jobProgress");
       if (status.state === "ready") {
         display("ready");
-        title.textContent = status.name + " が完成しました";
-        detail.textContent = "描画用に " + status.parts + " パーツを登録しました。" + (status.painted ? "左右45°の描画に対応しています。" : "キャラクター一覧からも選択できます。");
+        title.textContent = t("readyName", status.name);
+        detail.textContent = t("partCount", status.parts) + " " + (status.painted ? t("canTurn") : t("canSelect"));
         if (status.inspection) {
           const count = status.inspection.issues.length;
-          detail.textContent += count ? " 要確認 " + count + " 件" : " 自動検査完了";
+          detail.textContent += " " + (count ? t("issueCount", count) : t("inspected"));
           qualityReview.preview(job, status.inspection);
         }
         return;
@@ -225,40 +231,38 @@
       if (status.state === "failed") {
         const invalid = status.stage === "invalid";
         display(invalid ? "invalid" : "failed");
-        title.textContent = invalid ? "画像を読み込めませんでした" : "生成を完了できませんでした";
+        title.textContent = invalid ? t("imageFailed") : t("failed");
         detail.textContent = ({
-          invalid:"PNG・JPEG・WebP の静止画を選択してください。長辺8192px、2400万画素まで対応しています。",
-          invalid_front:"正面の目・口・顎の位置を特定できませんでした。両目と口が見える正面の絵で作成してください。",
-          no_key:"サーバーの .env に GEMINI_API_KEY を設定してから再開してください。",
+          invalid:t("invalid"),
+          invalid_front:t("invalidFront"),
+          no_key:t("noKey"),
           incomplete:status.missing?.includes("turn_head")
-            ? "左右45°の顔の検査に合格した画像がありません。再開時に保存済みの候補を再検査し、必要な画像だけ生成します。"
-            : "必須素材が不足しています（" + (status.missing || []).map(k => partNames[k] || k).join("、") +
-            "）。再開時に保存済みの候補を再検査し、不足分だけ生成します。",
-          starting:"サーバーの uv と Python の設定を確認してください。",
-        })[status.stage] || (stages[status.stage] || "処理中") +
-          "に停止しました。保存済みの素材を使って再開できます。";
+            ? t("invalidTurn")
+            : t("missing", (status.missing || []).map(k => partNames[k] || k).join(t("separator"))),
+          starting:t("checkPython"),
+        })[status.stage] || t("stopped", stages[status.stage] || t("processing"));
         return;
       }
-      title.textContent = stages[status.stage] || "処理中";
+      title.textContent = stages[status.stage] || t("processing");
       if (status.total) {
         bar.max = status.total;
         bar.value = status.completed;
       } else bar.removeAttribute("value");
       const attempts = attemptText(status);
-      detail.textContent = (status.total ? status.completed + " / " + status.total + " 工程。 " : "") +
-        (attempts ? attempts + "。 " : "") +
-        "この画面を閉じても生成は続きます。";
+      detail.textContent = (status.total ? t("steps", status.completed, status.total) + " " : "") +
+        (attempts ? attempts + " · " : "") +
+        t("background");
     } catch {
-      $("jobDetail").textContent = "進捗を再取得しています。";
+      $("jobDetail").textContent = t("polling");
     }
     setTimeout(poll, 1800);
   }
 
   function tracking() {
     display("running");
-    $("jobTitle").textContent = "生成を準備しています";
+    $("jobTitle").textContent = t("preparingJob");
     $("jobProgress").removeAttribute("value");
-    $("jobDetail").textContent = "この画面を閉じても生成は続きます。";
+    $("jobDetail").textContent = t("background");
     poll();
   }
   $("createForm").onsubmit = async (event) => {
@@ -267,7 +271,7 @@
     pending = true;
     error();
     update();
-    start.textContent = "送信中…";
+    start.textContent = t("sending");
     const options = new URLSearchParams({
       name: $("newName").value.trim(), mode, preset: $("newPreset").value, painted: $("newPainted").checked,
     });
@@ -279,17 +283,17 @@
         body: retry ? null : mode === "upload" ? file : $("newPrompt").value.trim(),
       });
       if (!response.ok) {
-        error(response.status === 413 ? "画像は10 MB以内にしてください。" : await response.text());
+        error(response.status === 413 ? t("maxSize") : apiMessage(await response.text()));
         return;
       }
       code.value = "";
       remember((await response.json()).id);
       tracking();
     } catch {
-      error("送信結果を確認できませんでした。接続と生成状況を確認してください。");
+      error(t("sendFailed"));
     } finally {
       pending = false;
-      start.textContent = retry ? "続きから再開" : "生成を開始";
+      start.textContent = retry ? t("resume") : t("start");
       update();
     }
   };
@@ -307,7 +311,7 @@
   $("viewGenerated").onclick = () => {
     const selection = $("character");
     if (!active.ready || !Array.from(selection.options).some((o) => o.value === job)) {
-      error("一覧の更新を待っています。少し待ってからもう一度お試しください。");
+      error(t("waitingList"));
       return;
     }
     selection.value = job;
@@ -315,5 +319,14 @@
     dialog.close();
     resetCreation();
   };
+  window.addEventListener("shigusa:language", () => {
+    if (file) $("fileLabel").textContent = t("changeFile", file.name);
+    for (const item of $("previewList").children)
+      item.lastChild.textContent = partNames[item.dataset.key] || item.dataset.key;
+    if (job) {
+      display(currentState);
+      if (currentState !== "running") poll();
+    }
+  });
   if (job) tracking();
 })();

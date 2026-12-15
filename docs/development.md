@@ -1,66 +1,70 @@
-# Shigusa 開発ガイド
+# Shigusa Development Guide
 
-[起動とダウンロード](../README.md) · [操作ガイド](guide.md) · [SDK](#typescript-アプリから使う) · [生成](#キャラクターを作る) · [配布](#配布版を作る) · [検証](#検証する)
+English · [日本語](i18n/ja/development.md) · [简体中文](i18n/zh-Hans/development.md) · [繁體中文](i18n/zh-Hant/development.md) · [한국어](i18n/ko/development.md) · [Español](i18n/es/development.md) · [Português (Brasil)](i18n/pt-BR/development.md) · [Français](i18n/fr/development.md) · [Deutsch](i18n/de/development.md) · [Italiano](i18n/it/development.md) · [Русский](i18n/ru/development.md) · [العربية](i18n/ar/development.md) · [हिन्दी](i18n/hi/development.md) · [Bahasa Indonesia](i18n/id/development.md) · [Bahasa Melayu](i18n/ms/development.md) · [বাংলা](i18n/bn/development.md)
 
-## ソースから起動する
+[Launch and download](../README.md) · [Operating guide](guide.md) · [SDK](#typescript) · [Generation](#create) · [Distribution](#packaging) · [Verification](#tests)
 
-プロジェクトのルートから実行します。
+<a id="build"></a>
 
-Rust 1.96 で確認しました。ビルドには libjpeg-turbo のコンパイル用に CMake と C コンパイラーが必要です。x86 / x86-64 ではビルド前に NASM をインストールすると JPEG の SIMD 最適化が有効になります。同梱のキャラクターを動かすだけなら Python と API キーは不要です。
+## Build from source
+
+Run from the project root.
+
+Verified in Rust 1.96. The build requires CMake and the C compiler for compiling libjpeg-turbo. On × 86 / × 86-64, installing NASM before build enables SIMD optimization for JPEG. The Python and API keys are not needed if you only want to move the accompanying character.
 
 ```sh
 cd server
 cargo run --release --locked -- serve --host 127.0.0.1
 ```
 
-[http://localhost:8090/](http://localhost:8090/) を開きます。最初はポインターに追従します。「デモ」で会話の動き、「手動」でパラメーターによる操作を試せます。呼吸を手動で変えるには「呼吸」をオフにします。
+Open [http://localhost:8090/](http://localhost:8090/). First, follow the pointer. You can try the conversation with "Demo" and the parameters with "Manual". To manually change the breathing, turn off "Breathing".
 
-## プロジェクトの構成
+## Project layout
 
-Shigusa は、一枚絵や文章から 2D アバターを作り、ブラウザで動かせる配信システムです。Rust の描画エンジンをサーバーで動かして WebSocket で配信する方法と、ブラウザや Node.js の Worker 内で WebAssembly（WASM）として動かす方法があります。ブラウザの初期設定は JPEG（品質 85）です。映像処理用に非圧縮の I420 RAW も選べます。
+Shigusa is a distribution system that creates 2D avatars from a picture or text and runs them in a browser. There are two ways to run the Rust drawing engine on a server and distribute it in WebSocket, and one way to run it as WebAssembly (WASM) in a browser or in the Node.js worker. The default browser configuration is JPEG (quality 85). You can also choose uncompressed I420 RAW for video processing.
 
-| ディレクトリ | 内容 |
+| Directory | Content |
 | --- | --- |
-| [core/](../core/) | 共通ライブラリ `shigusa-core`。素材、アニメーション、描画、操作、I420 と AVF1 |
-| [wasm/](../wasm/) | SDK の Worker で動かす `shigusa-wasm`。JPEG は Rust で圧縮 |
-| [server/](../server/) | Rust の実行ファイル `shigusa`、ビューア、キャラクター素材、描画テスト |
-| [sdk/typescript/](../sdk/typescript/) | TypeScript SDK `@shigusa/client`。アプリから映像受信とアバターの操作が可能 |
-| [tools/shigusa-gen/](../tools/shigusa-gen/) | Python パッケージ `shigusa_gen`。素材の生成、検査、変換 |
-| [tools/verification/](../tools/verification/) | 配信とブラウザの動作確認 |
-| [docs/sdk.html](sdk.html) | TypeScript SDK ガイド。導入手順、実行サンプル、API リファレンス |
-| `work/` | 生成中のデータとログ。実行時に作成し、Git 管理から除外 |
+| [core/](../core/) | Common Library `shigusa-core`. Materials, Animation, Drawing, Operations, I420 and AVF1 |
+| [wasm/](../wasm/) | `shigusa-wasm` runs on the SDK worker. JPEG is compressed by Rust |
+| [server/](../server/) | Rust executable files `shigusa`, viewer, character material, drawing test |
+| [sdk/typescript/](../sdk/typescript/) | TypeScript SDK `@shigusa/client` 。 The application can receive video and control the avatar. |
+| [tools/shigusa-gen/](../tools/shigusa-gen/) | Python package `shigusa_gen`. Material generation, inspection and transformation. |
+| [tools/verification/](../tools/verification/) | Verify the streaming and browser operation. |
+| [docs/sdk.html](sdk.html?lang=en) | TypeScript SDK Guide. Import procedures, execution samples, API reference |
+| `work/` | Generating data and logs. Created at runtime, excluded from Git management |
 
-## 表示と素材
+## Rendering and assets
 
-「顔と体の向き」を操作すると手動モードに切り替わります。「左向き」「正面」「右向き」で顔と上半身を一緒に回し、2 本のスライダーでそれぞれの角度を調整できます。左右の素材がある人物は最大 45°、正面素材のみの場合は顔を最大 21° まで動かせます。回転中もまばたき、表情、口形を使えます。複数人で顔の最大角度が異なる場合は、各自の上限に対する割合を表示します。
+Operating Face and Body Orientation switches to manual mode. The face and upper body can be rotated together by 'left', 'front', or 'right', and the angle of each can be adjusted by two sliders. The face can be moved up to 45° for a person with left and right material, and up to 21° for a person with frontal material only. You can also use the blink, expression, and mouth shape while rotating. If multiple people have different maximum face angles, display the proportions to their respective upper limits.
 
-初回接続時と、1人表示でキャラクターを切り替えたときの画角は **ポートレイト** です。「画角」で **全身・ポートレイト・顔** を切り替えられます。配信解像度は変わりません。「画角の微調整とパラメーター」で倍率と位置を調整でき、同じ画角を選び直すと調整をリセットできます。
+The angle of view at the initial connection and when switching characters in single player mode is **Portrait**. You can toggle **Full body, portrait, face** with "Angle". The streaming resolution remains unchanged. You can adjust the magnification and position in "Angle fine-tuning and parameters" and reset the adjustment by selecting the same angle again.
 
-**左右45°の描画を使う** は対応キャラクターだけ初期状態でオンです。素材がない場合はオフでグレーアウトします。複数人の表示では選択中のキャラクターの対応状況を示し、操作は対応する全員に反映されます。オフにすると、全キャラクターで正面素材を使った従来の描画に切り替わります。顔は手動で左右最大 21°、ポインター追従では最大約 17.9° です。体は横幅と位置を変えて向きを表現し、スライダーには変形の強さを −100〜100% で表示します。画角を切り替えてもチェックの状態は維持されます。
+**Use 45° drawing** is initially on only for the corresponding character. If there is no material, it will be off and grayed out. In the multiplayer mode, it shows the match status of the selected character, and the action is reflected to all the corresponding characters. If you turn this off, all characters will switch to conventional drawing using front material. The face is 21° maximum left and right manually, and about 17.9° maximum pointer tracking. The body represents direction by changing its width and position, and the slider displays deformation intensity from -100 to 100%. The checked state remains even when the angle is changed.
 
-オフのとき、前髪がこめかみに重なり、左右の横髪が顎まで届くキャラクターでは、髪と耳の奥行きを合わせて境目の段差を抑えます。短髪と猫耳は対象外です。顔の奥行き係数は補正対象で標準 0.45、「いと」で 0.43 です。`avatar.json` の `tuning.classicYawHeight`（0〜1）でオフ時だけ調整できます。値を小さくすると、顔を振ったときの目や鼻の横移動が小さくなります。省略時は明示された `tuning.yawHeight` が標準値より優先されます。
+When it is off, the front hair overlaps with the side hair and the left and right side hair reaches to the jaw. Short hair and cat ears are excluded. The depth coefficient of the face is 0.45 for standard and 0.43 for 「いと」. `tuning.classicYawHeight` (0-1) of `avatar.json` can only be adjusted when off. Decreasing the value reduces the lateral movement of the eyes and nose when shaking the face. When omitted, the explicit `tuning.yawHeight` is overridden by the default value.
 
-「いと」ではオンのとき、全身・ポートレイト・顔のどの画角でも正面と左右の原画を補間します。その場歩行と前進中も原画を使います。全身表示やズームアウトで腰まで映るときは、左右45°の全身原画を使い、体の向きに合わせてスカートのひだや膝、靴の側面まで描画します。前進時の移動先はカメラの方向です。パーツの表示状態を変更すると、角度の上限を保ったまま正面のパーツを変形して描画します。
+In 「いと」, when on, the front and left and right images are interposed in any angle of the body, portrait, or face. The original drawing is used both when walking on the spot and when moving forward. When the whole body is shown or zoom out to the waist, use a 45-degree left and right full-body drawing, and draw the skirt's hem, knee, and shoe's side in accordance with the body orientation. When moving forward, the direction of movement is in the direction of the camera. When changing the display state of a part, the front part is deformed and drawn while maintaining the upper limit of the angle.
 
-「いと」の描画は専用の対応点と `avatar.json` の `"portraitRig": "ito-v2"` を使います。元の `preview.png` と `parts/turn_left.png`、`parts/turn_right.png`、`parts/turn_full_left.png`、`parts/turn_full_right.png` を一緒に配布してください。旧形式の `ito-v1` も従来の描画で読み込めます。キャラクターの ZIP にも含まれます。対応キャラクターでビューアを起動すると、スレッド数はサーバーの論理コア数に応じて最大 4 に設定されます。
+The drawing of 「いと」 uses a dedicated corresponding point and `avatar.json` uses `"portraitRig": "ito-v2"`. Distribute the original `preview.png` and `parts/turn_left.png` , `parts/turn_right.png` , `parts/turn_full_left.png` and `parts/turn_full_right.png` together. The old format `ito-v1` can also be loaded in the conventional drawing. Also included in the character ZIP. When starting the viewer with the corresponding character, the number of threads is set to a maximum of 4, depending on the logical core number of the server.
 
-頭の上に左右の耳が独立したパーツとしてある人物は、読み込み時に耳の位置と大きさから自動判定します。対応するキャラクターでは「猫耳」の左右のスライダーで耳を伏せたり立てたりできます。笑顔や驚きで耳が立ち、悲しみや怒りで伏せ、ウィンクでは片耳だけ下がります。「揺れ」をオフにすると頭の動きに伴う耳の揺れと時々起きる耳のピクつきが止まります。髪に描き込まれた耳は動かせません。
+A person whose left and right ears are independent parts above the head is automatically judged by the position and size of the ears during the reading. The corresponding characters can lower or raise their ears by using the sliders on the left and right sides of "cat's ears." The ears are raised in smile or surprise, lowered in sadness or anger, and only one ear is lowered in wink. If you turn off "Shake," the shaking of the ears and the occasional picking of the ears caused by head movements will stop. The ears drawn in the hair cannot be moved.
 
-### 歩行と位置調整
+### Walking and positioning
 
-- 全身の歩行には左右の脚パーツ、または胴体の画像に左右の脚が分かれて描かれた全身素材を使います。後者は `fixedFromY` のある素材で足元の透明な隙間から脚の位置を推定します。ロングドレスなどで判別できない場合は脚の操作を表示しません。
-- 全身の歩行に対応している場合、停止中は画面左と画面右の脚を別々に調整できます。「前後」は右に動かすと足を手前に出し、「膝」は右に動かすと膝を曲げて足を上げます。
-- 「その場歩行」は停止するまで続きます。「前進（6歩）」を押すと、少し引いた画角から手前まで歩き、自動で止まります。再度押すと最初から再生します。速さは 0.5〜1.8 倍です。
-- 歩き方は「標準」と「しなやか」の間をスライダーで調節できます。両端のボタンで切り替えることもできます。画面の初期値は「しなやか」です。足を中心に寄せ、腕振りと上体の揺れを抑えます。前後の歩幅は次の「前進」から変わり、それ以外は歩行中にも調節できます。
-- 「停止」は現在の奥行きで歩行を止め、手動で設定した脚の姿勢に戻します。「立ち位置を戻す」は脚の設定も初期化し、手前の立ち姿に戻します。
+- For the whole body walking, left and right leg parts or a whole body material drawn with left and right legs separated in the image of the trunk are used. The latter estimates the position of the foot from the transparent gap in the base of the foot with a material containing `fixedFromY`. If you can't distinguish a long dress or something like that, don't show the leg operation.
+- If the walking system supports full-body walking, the left and right legs of the screen can be adjusted separately during a stop. 'Forward and backward' moves to the right, putting the foot forward, and 'knee' moves to the right, bending the knee and raising the foot.
+- "Walking on the spot" continues until it stops. If you press 'Forward (6 steps)', the camera will walk from the slightly drawn corner of the screen to the front and stop automatically. Press again to play from the beginning. The speed is 0.5 to 1.8 times.
+- The way of walking can be adjusted between "standard" and "smooth" by the slider. You can also switch between them with the buttons at both ends. The initial value of the screen is "Smooth". The feet are drawn to the center, and arm swings and upper body shaking are suppressed. The width of the step forward and backward is changed from the next 'forward', and otherwise can be adjusted during walking.
+- 'Stop' stops walking at the current depth and returns to the manually set leg position. "Return to standing position" also initializes the foot settings and returns to the standing position in front.
 
-斜め顔の位置調整は `keyed-v1` で使用できます。値の単位は 768 × 920 の基準画像上のピクセルです。
+Position adjustment of the oblique face is available in `keyed-v1`. The value is in pixels on a standard image of 768 X920.
 
-### 同梱キャラクターの ID
+### Bundled character IDs
 
-サーバーには次の13体を同梱しています。初期表示は「いと」です。「キャラクター」から切り替えられます。
+The server includes the following 13 units. The initial display is 「いと」. This can be switched from "Character".
 
-| キャラクター（プレビュー） | ディレクトリ名・キャラクター ID |
+| Character (Preview) | Directory Name and Character ID |
 | --- | --- |
 | [いと](../server/assets/generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5/preview.png) | `generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5` |
 | [たろう](../server/assets/generated-6d36be2adea96a535540fdea0addd696/preview.png) | `generated-6d36be2adea96a535540fdea0addd696` |
@@ -76,15 +80,17 @@ Shigusa は、一枚絵や文章から 2D アバターを作り、ブラウザ�
 | [ふみ](../server/assets/generated-462cbe1076b70d96e3c6abeb35ce5645/preview.png) | `generated-462cbe1076b70d96e3c6abeb35ce5645` |
 | [かい](../server/assets/generated-792e629f2e67dd18f5c0cab674e661b2/preview.png) | `generated-792e629f2e67dd18f5c0cab674e661b2` |
 
-### キャラクター ZIP の送受信
+### Send and Receive Character ZIP
 
-ZIP には `avatar.json`、参照するパーツ画像、プレビューが含まれます。読み込んだキャラクターは素材ディレクトリの `imported-…/` に保存され、再起動後も利用できます。
+The ZIP contains `avatar.json` , reference part images, and previews. Loaded characters are saved to `imported-…/` in the material directory and are available after reboot.
 
- `GET /api/characters/<id>` で ZIP を取得し、`POST /api/characters` で ZIP 本体を送信できます。送信時の `Content-Type` は `application/zip` です。成功時は HTTP 201 と新しい `id`、`name` を含む JSON が返ります。LAN 経由ではどちらも `X-Avatar-Code` ヘッダーに生成用コードを指定します。
+ You can obtain ZIP with `GET /api/characters/<id>` and send the ZIP body with `POST /api/characters`. The `Content-Type` when sending is `application/zip`. On success, a JSON containing HTTP 201 and new `id` and `name` is returned. For LAN over LAN, both specify the code to be generated in the `X-Avatar-Code` header.
 
-### TypeScript アプリから使う
+<a id="typescript"></a>
 
-Node.js 22 以上またはブラウザのアプリから [TypeScript SDK](../sdk/typescript/README.md) をインポートできます。サンプルや各メソッドの使い方は [TypeScript SDK ガイド](sdk.html) をブラウザで開いてください。[配布済みの SDK](https://github.com/w-okada/shigusa/releases/latest/download/shigusa-client.tgz) を使う場合は、アプリのディレクトリで `npm install ./shigusa-client.tgz` を実行します。SDK をソースから作るときは Rust と Node.js 22 以上を用意し、リポジトリのルートで以下を実行します。
+### Using the TypeScript SDK
+
+You can import [TypeScript SDK](../sdk/typescript/README.md) from Node.js 22 or later, or from a browser application. Open [TypeScript SDK Guide](sdk.html?lang=en) in a browser for examples and how to use each method. If you use [Distributed SDK](https://github.com/w-okada/shigusa/releases/latest/download/shigusa-client.tgz), run `npm install ./shigusa-client.tgz` in the application directory. When creating an SDK from source, prepare Rust and Node.js 22 or higher, and run the following in the root of the repository.
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -93,7 +99,7 @@ npm ci
 npm pack
 ```
 
-生成した `shigusa-client-<バージョン>.tgz` をアプリにコピーし、アプリ側で `npm install ./shigusa-client-*.tgz` を実行します。サーバーを起動した状態で、ESM から以下のように使用します。
+Copy the generated `shigusa-client-<version>.tgz` to the application and run `npm install ./shigusa-client-*.tgz` on the application side. When the server is started, you can use ESM as follows.
 
 ```ts
 import { ShigusaClient } from "@shigusa/client";
@@ -106,10 +112,10 @@ await avatar.connect();
 avatar.setView({ preset: "portrait" });
 avatar.setMode("manual");
 avatar.setExpression("smile");
-// アプリの終了時に avatar.close() を呼ぶ。
+// Call avatar.close() when the app exits.
 ```
 
-`backend` の既定値は `"websocket"` です。手元で描画するには上のコンストラクターを次のように変更します。素材ディレクトリ（`avatar.json` と `parts/`）をアプリにコピーしてください。
+The default value for `backend` is `"websocket"`. To draw with the hand, change the constructor above as follows: Copy the material directories (`avatar.json` and `parts/`) to the application.
 
 ```ts
 const avatar = new ShigusaClient({
@@ -117,13 +123,13 @@ const avatar = new ShigusaClient({
 });
 ```
 
-WASM では Shigusa サーバーを起動せずに、同じ映像・操作 API を利用できます。[素材の指定と計測手順](../sdk/typescript/README.md#wasm-でローカル描画する) も参照してください。LiveKit への変換・配信や音声同期はアプリ側で実装します。映像だけを先頭オフセット 0 で渡す場合は `frame.copyPayload()` を使います。[AVF1 のフレーム構造](#avf1-のフレーム構造) も参照してください。
+WASM allows you to use the same video and operation API without starting the Shigusa server. See also [Material specification and measurement procedure](../sdk/typescript/README.md#wasm). The conversion and delivery to LiveKit and the voice synchronization are implemented on the application side. Use `frame.copyPayload()` if you want to pass only the video with a top offset of 0. See also [AVF1 frame structure](#avf1).
 
-### 配信形式と JPEG 品質
+### Stream format and JPEG quality
 
-「配信設定」の「転送形式」で、接続ごとに JPEG と I420 RAW を切り替えられます。JPEG は品質を 1〜100 で調整できます。値を下げると通常は転送量が減ります。映像下の「フレーム容量」と「受信帯域」で効果を確認できます。JPEG は Canvas 2D、I420 RAW は WebGL で表示します。
+You can switch between JPEG and I420 RAW for each connection in the "Transfer Format" section of the "Distribution Settings". JPEG can adjust quality from 1 to 100. When the value is lowered, the transfer volume is usually reduced. The effect can be verified by "frame capacity" and "receiving bandwidth" below the video. JPEG displays Canvas 2D, I420 RAW displays WebGL.
 
-外部クライアントは `ws://localhost:8090/ws` に接続します。最初のバイナリメッセージから I420 RAW を受け取るには、ボット側で `ws://localhost:8090/ws?format=i420` を指定します。接続時の `hello.config` に `format` と `jpegQuality` が入ります。接続後も以下のいずれかをテキストメッセージとして送信して切り替えられます。
+The external client connects to `ws://localhost:8090/ws`. To receive I420 RAW from the first binary message, specify `ws://localhost:8090/ws?format=i420` on the bot side. The `hello.config` on the connection will include `format` and `jpegQuality`. After connecting, you can still send any of the following as a text message and switch between them.
 
 ```json
 {"type":"config","format":"jpeg","jpegQuality":85}
@@ -133,67 +139,73 @@ WASM では Shigusa サーバーを起動せずに、同じ映像・操作 API �
 {"type":"config","format":"i420"}
 ```
 
-WebSocket と WASM の初期画角は `portrait` です。`snapshot` コマンドでも `--preset` を省略するとポートレイトになります。WebSocket での画角は `{"type":"view","preset":"face"}` で指定します。`full`（全身）、`portrait`（ポートレイト）、`face`（顔）に対応しています。[SDK での画角の指定と微調整](sdk.html#framing)も参照してください。
+The initial angle of view for WebSocket and WASM is `portrait`. The `snapshot` command also uses the portrait mode if you omit `--preset`. The angle in WebSocket is specified in `{"type":"view","preset":"face"}`. It is compatible with `full` (full body), `portrait` (portrait), and `face` (face). See also [Specify and fine-tune the angle in the SDK](sdk.html?lang=en#framing).
 
-#### AVF1 のフレーム構造
+<a id="avf1"></a>
 
-各 WebSocket バイナリメッセージは [Shigusa 独自の AVF1 ヘッダー](../core/src/frame.rs)と 1 枚の映像です。数値はすべて符号なし、複数バイトの値はリトルエンディアンです。**旧 16 バイト版とは互換性がありません。** ビューアはサーバー更新後に再読み込みしてください。外部クライアントは旧 `compression` 設定から `format` に切り替えてください。
+#### AVF1 frame structure
 
-| バイト位置 | フィールド | 内容 |
+Each WebSocket binary message is [Shigusa Unique AVF1 Header](../core/src/frame.rs) and one image. All numeric values are unsigned, and multiple byte values are little endian. **Not compatible with old 16-byte versions.** The viewer should be reloaded after the server is updated. External clients should switch from the old `compression` configuration to `format`.
+
+| Byte Position | Field | Content |
 | --- | --- | --- |
 | 0〜3 | Magic | ASCII `AVF1` |
-| 4 | Format | `0` は I420 RAW、`1` は JPEG |
-| 5 | HeaderSize | ヘッダーのバイト数。現在は `32` |
-| 6〜7 | Flags | 予約領域。現在は `0` |
-| 8〜9 | Width | 幅（ピクセル） |
-| 10〜11 | Height | 高さ（ピクセル） |
-| 12〜15 | DataSize | ヘッダーを除く映像データのバイト数 |
-| 16〜23 | FrameId | 接続ごとに 1 から始まるフレーム番号 |
-| 24〜31 | TimestampUs | 描画開始時の単調増加時計の値（マイクロ秒） |
+| 4 | Format | `0` is I420 RAW, `1` is JPEG |
+| 5 | HeaderSize | The number of bytes in the header. Now `32`. |
+| 6〜7 | Flags | Booking area. Now `0`. |
+| 8〜9 | Width | Width in pixels |
+| 10〜11 | Height | Height in pixels |
+| 12〜15 | DataSize | Number of bytes of video data excluding headers |
+| 16〜23 | FrameId | Frame number starting with 1 per connection |
+| 24〜31 | TimestampUs | Value of the monotonic incremental clock at drawing start (in microseconds) |
 
-受信側は `HeaderSize >= 32` と `HeaderSize + DataSize == メッセージ長` を確認し、`HeaderSize` の位置から映像を読みます。形式や解像度の変更直後は、すでに送信中のフレームが届く場合があります。毎回ヘッダーを確認してください。I420 は Y・U・V 平面の順に隙間なく並び、幅 × 高さ × 3/2 バイトです。JPEG は単独でデコードできる画像です。
+The receiving side checks `HeaderSize >= 32` and `HeaderSize + DataSize == messageLength`, and reads the video from the position of `HeaderSize`. Shortly after changing the format or resolution, you may receive a frame that is already being sent. Check the header every time. I420 is a width x height x 3/2 byte sequence of Y, U, V planes without gaps. JPEG is an image that can be decoded alone.
 
-- `FrameId` は送信待ちに入る前に採番します。形式、解像度、キャラクターを変更しても連番は継続します。破棄されたフレームは欠番になり、再接続すると 1 に戻ります。
-- `TimestampUs` は Unix 系では `CLOCK_MONOTONIC`、それ以外ではプロセス内の共通の起点から計測します。日時を表す Unix 時刻とは異なります。別の時計を使う端末との時刻比較には基準合わせが必要です。JavaScript では両方の 64 ビット値を `DataView.getBigUint64(offset, true)` で読み取れます。
-- サーバーは送信待ちの映像を最大 2 枚保持し、満杯なら最も古い 1 枚を破棄します。キャラクター情報（`hello`）を更新するときは古い送信待ち映像を取り除きます。制御通知と統計は映像とは別に保持します。ブラウザは描画待ちの最新 1 枚を残します。
-- 統計の `dropped` は集計期間中にサーバーが破棄した枚数、`encodeMs` はヘッダーを含むフレーム作成の平均時間です。ビューアの「描画間隔」は直近 2 枚の受信フレームの時刻差を番号差で割った値です。
+- `FrameId` is coded before it enters the transmission wait. The sequence continues even if you change the format, resolution, or character. A broken frame is denumered and returns to 1 when reconnected.
+- `TimestampUs` is measured from a common starting point in the process, `CLOCK_MONOTONIC` in Unix systems and otherwise. This is different from the Unix time, which represents the date and time. Time comparison with a terminal that uses another clock requires standard matching. JavaScript can read both 64-bit values in `DataView.getBigUint64(offset, true)`.
+- The server keeps up to two images waiting to be sent, and discards the oldest one if it is full. When updating the character information (`hello`), remove old waiting images. Control notifications and statistics are kept separate from the video. The browser leaves the latest one waiting to be drawn.
+- Statistics `dropped` is the number of frames destroyed by the server during the aggregation period, and `encodeMs` is the average frame creation time including headers. The viewer's drawing interval is the time difference between the two most recent received frames divided by the number difference.
 
-### 複数セッションの配信負荷
+<a id="benchmarks"></a>
 
-Shigusa は WebSocket 接続ごとにアバターの動きと描画設定を管理します。同じキャラクターを選んだ場合も、接続ごとに独立して映像を描画します。
+### CPU usage with multiple sessions
 
-Linux x64、Intel Core i9-14900KF、Shigusa v0.3.0 のリリースビルドで測定しました。表の CPU 使用量は全セッションを合わせたサーバープロセスの CPU 時間を経過時間で割った値です。1.0 は論理 CPU 1 個を使い続けた場合に相当します。
+Shigusa manages avatar movement and drawing settings for each WebSocket connection. Even if the same character is selected, the video will be drawn separately for each connection.
 
-| 出力形式 | 同時接続数 | 左右 45° 描画オン | オフ（最大 21°） | オフ時の負荷削減率 |
+Measured on release builds of Linux x64, Intel Core i9-14900KF, and Shigusa v0.3.0. The CPU usage in the table is the CPU time of all sessions divided by the elapsed time. 1.0 corresponds to a continuous use of one logical CPU.
+
+| Output format | Simultaneous connections | 45° left-right draw on | Off (max 21°) | Off load reduction rate |
 | --- | ---: | ---: | ---: | ---: |
-| JPEG（品質 85） | 1 | 0.39 個分 | 0.28 個分 | 約 29% |
-| JPEG（品質 85） | 4 | 1.10 個分 | 0.84 個分 | 約 24% |
-| I420 | 1 | 0.37 個分 | 0.26 個分 | 約 30% |
-| I420 | 4 | 1.09 個分 | 0.96 個分 | 約 12% |
+| JPEG (quality 85) | 1 | 0.39 points | 0.28 points | About 29%. |
+| JPEG (quality 85) | 4 | 1.10 points | 0.84 points | About 24%. |
+| I420 | 1 | 0.37 points | 0.26 points | About 30 percent. |
+| I420 | 4 | 1.09 points | 0.96 points | About 12 percent. |
 
-各接続で「いと」のデモをポートレイト、648 × 864、30 fps、描画 1 スレッドで再生しました。角度は顔の向きの上限です。デモ中は顔の向きが変化します。TypeScript SDK では `avatar.setView({ painted: false })` でオフに切り替えられます。
+Each connection played a demo of 「いと」 in portrait, 648 × 864, 30 fps, drawing 1 thread. Angle is the upper limit of face orientation. During the demonstration, face orientation changes. In the TypeScript SDK, it can be switched off in `avatar.setView({ painted: false })`.
 
-同じマシンの Node.js から WebSocket で接続し、全接続が揃ってから 3 秒待ち、各条件で 15 秒間計測しました。全条件で各接続の受信速度は約 30 fps で、フレーム番号の欠番はありませんでした。削減率は丸める前の CPU 使用量から計算しています。
+Connected from Node.js to WebSocket on the same machine, waited 3 seconds after all connections were completed, and measured for 15 seconds under each condition. In all conditions, the receiving speed of each connection was about 30 fps, and there was no missing frame number. The reduction rate is calculated from CPU usage before rounding.
 
-受信側の処理、音声生成、WebRTC 配信の負荷は含みません。実際の負荷は CPU、キャラクター、動き、解像度、描画スレッド数などで変わります。
+This does not include receiver-side processing, audio generation, and WebRTC delivery loads. The actual load varies by CPU, character, movement, resolution, and number of drawing threads.
 
-## サーバーの設定
+## Server Configuration
 
-### 別の端末から開く
+<a id="lan"></a>
 
-既定では全 IPv4 インターフェースで待ち受けます。8090 番を別のサービスが使用中の場合は、`server/` で次のように起動します。
+### Connect from another device
+
+By default, all IPv4 interfaces are waiting. If the 8090 is being used by another service, start `server/` as follows:
 
 ```sh
 cargo run --release --locked -- serve --host 0.0.0.0 --port 8091
 ```
 
-同じ LAN の端末から、起動ログに表示された LAN 側の URL（例 `http://192.168.0.3:8091/`）を開きます。IP アドレスが複数ある場合、ログには既定経路のアドレスを表示します。WebSocket も同じホストとポートを使います。各接続は独立した映像と設定を持ちます。
+From a terminal on the same LAN, open the LAN-side URL (e.g. `http://192.168.0.3:8091/`) shown in the boot log. If there are multiple IP addresses, the log shows the default path address. WebSocket also uses the same host and port. Each connection has its own independent image and settings.
 
-待ち受けを限定するには `--host` に LAN 側の IP アドレス、またはローカル専用の `127.0.0.1` を指定します。映像配信に認証・暗号化がないため、信頼できるネットワーク内で使用してください。LAN 外からは、既存の VPN や SSH 接続を利用できます。SSH でサーバーに接続可能な場合、手元の端末で `ssh -N -L 18091:127.0.0.1:8091 ユーザー名@接続先` を実行し、接続中に `http://127.0.0.1:18091/` を開きます。
+To limit which interface the server listens on, set `--host` to its LAN address or to `127.0.0.1` for local access only. Video streaming is not authenticated or encrypted, so use it within a trusted network. From outside the LAN, you can use existing VPN or SSH connections. If you can connect to the server via SSH, run `ssh -N -L 18091:127.0.0.1:8091 user@host` on your terminal and open `http://127.0.0.1:18091/` while connected.
 
-### Linux のユーザーサービスとして起動する
+### Start as Linux user service
 
-`server/` で以下を実行すると、systemd の一時サービス `shigusa.service` として起動します。ポート 8091 が空いている状態で実行してください。
+If you run the following on `server/`, it will start as a temporary service of systemd `shigusa.service`. Please run with port 8091 free.
 
 ```sh
 cargo build --release --locked
@@ -202,11 +214,11 @@ systemd-run --user --unit=shigusa --description=Shigusa --working-directory="$PW
 systemctl --user status shigusa.service
 ```
 
-停止は `systemctl --user stop shigusa.service` です。一時サービスに自動起動の設定はありません。プロジェクトを移動する場合は移動前に停止し、移動先で上の手順を再実行します。
+Stop is `systemctl --user stop shigusa.service`. Temporary services are not set to start automatically. If you are moving a project, stop before moving and repeat the above procedure at the destination.
 
-### 静止画と計測
+### Snapshots and benchmarks
 
-`server/` で実行します。`--character` を省略すると一覧の先頭を使います。別のキャラクターを使うときは `--character` に `assets/` 直下のディレクトリ名を指定できます。
+Run on `server/`. If `--character` is omitted, the top of the list will be used. When using a different character, you can specify the directory name directly below `assets/` in `--character`.
 
 ```sh
 cargo run --release -- snapshot --preset portrait --width 648 --height 864 --out portrait.png
@@ -217,53 +229,55 @@ cargo run --release -- bench --width 864 --threads 1 --fps 30 --max-error 0
 cargo run --release --example fixture
 ```
 
-`headYaw`（顔）と `bodyYaw`（上半身）は、画面左が `-1`、正面が `0`、画面右が `1` です。左右45°の描画が有効な場合、上の例で顔は右 45°、体は右 22.5° を向きます。`avatar.json` の `tuning.yawDegrees` で顔の最大角度を 0〜45° に設定できます。正面素材のみの場合、顔の上限はこの設定と 21° のうち小さい方です。
+`headYaw` (face) and `bodyYaw` (top of body) are `-1` on the left, `0` on the front and `1` on the right. If 45° left and right drawing is enabled, in the above example the face turns 45° to the right and the body turns 22.5° to the right. You can set the maximum angle of the face from 0 to 45° in `tuning.yawDegrees` of `avatar.json`. For front material only, the upper limit of the face is the smaller of this setting and 21°.
 
-最後のコマンドは図形で描いた全役割のテスト用キャラクターを `assets/test/` に生成します。追加後はサーバーを再起動します。各サブコマンドのオプションは `--help` で確認できます。
+The last command generates a graphically drawn full-role test character for `assets/test/`. The server will be restarted after the addition. The options for each subcommand can be checked in `--help`.
 
-## キャラクターを作る
+<a id="create"></a>
 
-ここからはプロジェクトのルートで実行します。Python 3.11 以上と uv が必要です。
+## Create a character
 
-### ビューアから作成する（有料）
+From now on, it will run in the project's path. Python 3.11 or later and uv are required.
 
-サーバーの起動時にプロジェクトの `tools/shigusa-gen` を検出します。通常の起動コマンドをそのまま使えます。独自の作業ディレクトリから起動するときは `shigusa serve --project-root /path/to/shigusa --assets /path/to/shigusa/server/assets` で指定します。生成には Python 3.11 以上、uv、サーバー側の `GEMINI_API_KEY` または `GOOGLE_API_KEY` が必要です。プロジェクト直下の `.env` は生成のたびに読み込みます。
+### Create from viewer (paid)
 
-1. 「キャラクター」の横の「＋ 作成」を開き、キャラクター名と種類を指定します。新規の人物は 2K・9:16、生き物は 2K・3:4 の全身構図で生成します。人物で左右45°の描画を使うには「左右45°の描画用素材も生成する」をオンにします。初期状態はオフです。
-2. 「一枚絵から」で画像を選択またはドロップするか、「プロンプトから」で画風や容姿などを入力します。静止画は PNG、JPEG、WebP（10 MiB、長辺 8192 px、2400 万画素まで）で、文章は 2000 文字までです。画像は向きを補正し、メタデータを取り除いて長辺 2048 px 以下の PNG に変換します。
-3. サーバー上で `http://127.0.0.1:8091/` などのループバック URL を開いた場合、コードは不要です。LAN アドレスからの作成・再開には、サーバーで自動作成される `work/generation/access-code.txt` の生成用コードを入力します。API キーはブラウザに入力しません。HTTP では通信内容が暗号化されないため、信頼できる LAN や SSH 転送で利用してください。
-4. 外部送信と課金を確認して「生成を開始」を押します。一枚絵でも母版の作成とパーツ抽出に Gemini API を利用します。入力や素材は Google に送信され、再試行も課金対象です。人物の画像生成は再試行なしで一枚絵から 19 回、プロンプトから 20 回です。左右45°を選ぶと各 3 回増え、それぞれ 22 回と 23 回になります。利用量は作業ディレクトリの `usage.json` に記録されます。
-5. 生成中も配信は続きます。「抽出済みのパーツ」には、検査を通った髪や目などの縮小画像と名前が新しい順に並びます。抽出後に左右を分けるパーツもあるため、画像の点数と完成時の描画用パーツ数は異なることがあります。ダイアログを閉じても処理は止まりません。同じブラウザと URL なら、再読み込み後も完了した工程数、処理中のパーツ名、試行回数を確認できます。完成後に「キャラクターを表示」を押すと切り替わります。他の接続の表示は維持されます。
-6. 失敗時に「続きから再開」を押すと、保存済みの素材を引き継ぎます。不足しているパーツは過去の候補をローカルで再検査し、合格した画像を再利用します。再検査は無料です。利用できる候補がなく、新たに画像を生成する場合は API 料金がかかります。
+Detect the `tools/shigusa-gen` of the project when the server starts. You can use the normal boot commands as they are. If you want to boot from your own working directory, specify `shigusa serve --project-root /path/to/shigusa --assets /path/to/shigusa/server/assets`. The generation requires Python 3.11 or later, uv, and server-side `GEMINI_API_KEY` or `GOOGLE_API_KEY`. The `.env` directly below the project is loaded every time it is created.
 
-左右45°を選ぶと、正面の必須素材が揃った後に、髪・目・口まで含む左右の斜め顔を 1 枚の画像にまとめて生成し、胴体を左右各 1 枚生成します。生成 API では開始時にクエリに `painted=true` を追加します（`preset=human` のみ、既定は `false`）。
+1. Open the "+ Create" next to "Character" and specify the character name and type. The new characters are generated with 2K, 9:16 full body configuration, and the creatures are generated with 2K, 3:4 full body configuration. To use 45° left and right drawing with a character, enable "Generate also material for 45° left and right drawing". The initial state is off.
+2. You can select or drop an image with "From a Picture" or enter your style, appearance, etc. with "From Prompt". Still images can be PNG, JPEG, or WebP (10 MiB, 8192 px long, up to 24 megapixels), and text can be up to 2000 characters. The image will be oriented correctly, remove metadata, and converted to a PNG with a long edge of less than 2048 px.
+3. If you open a loopback URL such as `http://127.0.0.1:8091/` on the server, no code is required. To create and restart from a LAN address, enter the code for generating an `work/generation/access-code.txt` that is automatically created by the server. The API key is not entered in the browser. HTTP does not encrypt communication contents, so use it with trusted LAN or SSH transfers.
+4. Confirm the external sending and charge, and press "Start generating". Gemini API is used for creating masters and extracting parts from a single drawing. Inputs and materials are sent to Google, and retry is charged. Character image generation is 19 times from one picture, 20 times from a prompt without retry. Choosing 45° left and 45° right each increases three times, to 22 and 23 respectively. Usage is recorded in the `usage.json` of the working directory.
+5. The distribution continues during the generation. In "Extracted parts", the miniature image of hair and eyes that passed the examination and the name are listed in a new order. Because some parts are separated left and right after extraction, the number of points in the image and the number of parts for drawing at completion may differ. Closing the dialog does not stop processing. If the browser and URL are the same, you can see the number of processes completed, the part name being processed, and the number of attempts even after reloading. After completion, you can toggle by pressing "Show Characters". The display of other connections will be maintained.
+6. If you fail, pressing "Resume from next" will take over the saved material. The missing parts are re-checked locally against past candidates and the successful images are reused. The re-examination is free of charge. There are no available candidates, and if you generate a new image, you will be charged an API fee.
 
-左右45°を選んで新規生成した人物には「てん」「ろく」「こと」「ジン」と同じ `"portraitRig": "keyed-v1"` を使います。正面パーツと斜め顔から目・鼻・口・顎・髪などの対応点を自動で求め、`avatar.json` の `headTurn` に保存します。計算と変形の検査はサーバー内で行い、追加の API 呼び出しはありません。顔の向きや対応点の検査に失敗した場合は、胴体の生成に進む前に斜め顔を再試行します。生成後は左右を向く途中の輪郭やまばたきも確認してください。
+If you choose 45° left and right, after the required elements for the front are completed, the left and right faces will be combined into one image, including hair, eyes, and mouth, and the torso will be generated as one image each. In Generate API, `painted=true` is added to the query at start (`preset=human` only, default is `false`).
 
-移行には `parts/turn_head.png` と左右の `parts/turn_torso_left.png`、`parts/turn_torso_right.png` を含む ZIP を使ってください。既存の `layers-v1` もそのまま読み込めます。「こと」「ジン」の猫耳は、斜めを向いたときも `earL` と `earR` で個別に動かせます。
+New characters use `"portraitRig": "keyed-v1"`, as do 「てん」, 「ろく」, 「こと」 and 「ジン」. Automatically finds the corresponding points of eyes, nose, mouth, jaw, hair from the front part and the sloping face, and saves them in `avatar.json`'s `headTurn`. Calculations and deformation checks are done on the server, and there is no additional API call. If the face orientation and corresponding points are not checked, the tilted face is tried again before proceeding to the body generation. After generation, check the outline and blinking as the character turns in each direction.
 
-生成はサーバー 1 プロセスにつき同時に 1 件です。素材、入力、ログ、検査結果は `work/generation/generated-…/` に残ります。完成したキャラクターは既定で `server/assets/generated-…/` に登録され、同じサーバーの全利用者が選べます。生成用コード、元画像や入力文は公開しないでください。
+For the migration, use a ZIP containing `parts/turn_head.png` and the left and right `parts/turn_torso_left.png` and `parts/turn_torso_right.png`. Existing `layers-v1`s can also be loaded. The cat ears of 「こと」 「ジン」 can be moved individually in `earL` and `earR` even when they are tilted.
 
-[動きを確認して修復する](guide.md#動きを確認して修復する)
+The generation is one per server process at a time. Materials, inputs, logs, and inspection results remain in `work/generation/generated-…/`. Completed characters are registered in `server/assets/generated-…/` by default, and can be chosen by all users on the same server. Do not publish the code for generating, the source image or the input text.
 
-### 保存済みのレイヤーを使う（課金なし）
+[I'll check the movement and fix it.](guide.md#inspect)
+
+### Use saved layers (no charge)
 
 ```sh
 uv run --project tools/shigusa-gen check work/akari
 uv run --project tools/shigusa-gen convert work/akari --to work/akari-preview --name あかり --collar tools/shigusa-gen/profiles/akari.json --sleeve-seams 308 652
 ```
 
-`--collar` は「あかり」の襟の形に合わせて首と服を重ねるための設定です。`--sleeve-seams 308 652` は胴体に描かれた左右の袖を切り分け、腕のレイヤーと二重に表示されるのを防ぎます。これらの値は別の素材には流用せず、素材に合わせて必要な場合のみ指定します。
+`--collar` is a setting for layering the neck and clothes according to the shape of the collar of 'akari'. `--sleeve-seams 308 652` separates the left and right sleeves drawn on the torso, preventing them from being displayed in double layers with the arms. These values are not transferred to other materials, and are specified only if necessary for the material.
 
-この例は `work/akari/` が手元にある場合に使えます。調整済みの配信素材を保護するため、変換結果を `work/akari-preview/` に出力します。`work/akari/` はローカルの作業データです。母版・全試行・レイヤー・利用量を含むため保管してください。配信時は変換済みの素材だけを使います。検査結果は `report.json`、重ね直しと差分は `preview/` に出ます。変換は出力先の同名ファイルを更新します。
+This example is useful if you have `work/akari/` at hand. To protect the adjusted streaming material, output the conversion results to `work/akari-preview/`. `work/akari/` is local work data. Keep this file because it contains the master copy, all trials, layers, and usage. Only converted material will be used for distribution. The test results are shown in `report.json`, and the re-test and differences are shown in `preview/`. The conversion updates the output file with the same name.
 
-### 新規生成（有料）
+### New generation (paid)
 
-人物の既定は `--preset human --image-size 2K --aspect-ratio 9:16` です。全身を正面から描いた一枚絵を推奨します。上半身のみの入力では見えない服や靴をモデルが補います。9:16 の人物は生成されたレイヤーの画素寸法を保って変換し、初期表示はポートレイトになります。全身を表示するときは、ビューアの「全身」または SDK の `setView({ preset: "full" })` を使います。配信解像度は別に設定できます。
+The default character is `--preset human --image-size 2K --aspect-ratio 9:16`. I recommend one picture of the whole body drawn from the front. Models supplement clothes and shoes that are invisible in upper body input only. The 9:16 figure is converted to retain the pixel size of the generated layer, and the initial display is portrait. When displaying the whole body, use the viewer's "Whole Body" or the SDK's `setView({ preset: "full" })`. The streaming resolution can be set separately.
 
-従来の人物の上半身を生成する場合は `--aspect-ratio 1:1` を指定します。保存済みの正方形の母版を再利用するときは従来の比率を自動選択し、従来どおり 960 × 1280 に変換します。構図を変更するときは既存のパーツが混ざらないよう、新しい作業ディレクトリを使ってください。
+If you want to generate the upper body of a conventional character, specify `--aspect-ratio 1:1`. When re-using a saved square master, the traditional aspect ratio is automatically selected and converted to 960 × 1280 as usual. When changing the layout, use a new working directory to avoid mixing existing parts.
 
-Gemini API のキーを環境変数 `GEMINI_API_KEY` または `GOOGLE_API_KEY` に設定します。ルートの `.env` に設定した場合は次のように読み込みます。環境変数に直接設定した場合は `--env-file .env` を外します。画像や指示文はGoogleのAPIに送られます。[料金表](https://ai.google.dev/gemini-api/docs/pricing) と [画像生成API](https://ai.google.dev/gemini-api/docs/image-generation) を事前に確認してください。再試行も課金対象です。
+Set the key of Gemini API to the environment variable `GEMINI_API_KEY` or `GOOGLE_API_KEY`. If you set it to `.env` of the root, it will be loaded as follows: If you set it directly in the environment variable, remove `--env-file .env`. Images and scripts are sent to the Google API. Please check [Rates](https://ai.google.dev/gemini-api/docs/pricing) and [Image generation API](https://ai.google.dev/gemini-api/docs/image-generation) in advance. Retry is also charged.
 
 ```sh
 uv run --project tools/shigusa-gen --env-file .env generate illustration.png --out work/person
@@ -272,28 +286,30 @@ uv run --project tools/shigusa-gen convert work/person --to server/assets/person
 uv run --project tools/shigusa-gen --env-file .env generate --preset creature --aspect-ratio 3:4 --out work/bear --design "a sleepy round bear, original mascot, full body"
 uv run --project tools/shigusa-gen convert work/bear --preset creature --to server/assets/bear
 
-# 再抽出する対象を限定
+# Select which parts to extract again.
 uv run --project tools/shigusa-gen --env-file .env generate --out work/person --steps parts,check --only hair_front --force
 ```
 
-9:16 の人物で正面の生成作業ディレクトリが残っていれば、次のコマンドで左右45°の素材だけを追加生成できます。新規生成とまとめて行う場合は `generate` に `--steps master,parts,variants,turns,check` を指定します。変換時にも `--painted` が必要です。
+If the 9:16 character has a front-facing generation directory left, you can add only 45° left and right material with the following command. If you want to combine the new generation with the existing one, specify `--steps master,parts,variants,turns,check` for `generate`. `--painted` is also required for conversion.
 
 ```sh
 uv run --project tools/shigusa-gen --env-file .env generate --out work/person --steps turns
 uv run --project tools/shigusa-gen convert work/person --painted --to server/assets/person-45 --name サンプル45
 ```
 
-途中で止まったら同じコマンドを再実行します。既存の画像は省略し、不足パーツは抽出元より古い画像を除いて `attempts/` の候補を再検査します。別の絵を作るときは別の作業ディレクトリを指定してください。`--force` は候補の再検査を省略して選択した工程の既存出力も作り直します。`--only` は抽出レイヤーを絞るので、母版を保持するには `--steps` も併用します。
+Repeat the same command if it stops in the process. The `attempts/` candidates are re-checked by ignoring existing images and removing missing parts, except for images older than the extract source. When creating a different image, specify a different working directory. `--force` skips the re-checking of candidates and also re-creates the existing output of the selected process. `--only` reduces the extraction layer, so `--steps` is also used to maintain the master.
 
-## 配布版を作る
+<a id="packaging"></a>
 
-リポジトリ直下の [release.json](../release.json) で製品バージョンとサーバーに同梱するキャラクターを管理します。
+## Package a release
 
-- `version` を更新したら、下記の `--sync` で Rust、TypeScript SDK、Python 生成ツールのバージョン、ロックファイル、インストール例を同期します。AVF1 と素材形式のバージョンは別に管理します。
-- `characters` には `server/assets/` 直下のディレクトリ名を表示順に指定します。配布対象の `avatar.json`、`preview.png`、参照先のパーツ PNG を Git に追加してください。設定に含まれないローカル素材は一覧の末尾に表示され、配布物には入りません。
-- サーバーをビルドし直すと新しい順序が反映されます。TypeScript SDK の tgz は WASM を含み、素材は別途指定します。
+The [release.json](../release.json) directly below the repository manages the product version and characters to be included in the server.
 
-Linux x64 での作成例です。
+- When you update `version`, the `--sync` below synchronizes the versions, lock files, and installation examples of the Rust , TypeScript SDK, and Python generation tools. AVF1 and material format versions are managed separately.
+- For `characters`, specify the directory name immediately below `server/assets/` in display order. Please add the distribution `avatar.json` , `preview.png` and reference parts PNG to Git. Local materials not included in the configuration will be displayed at the end of the list and will not be included in the distribution.
+- Rebuild the server to reflect the new order. The tgz of the TypeScript SDK contains WASM, and the material is specified separately.
+
+This is an example of a Linux x64 creation.
 
 ```sh
 python3 tools/release.py --sync
@@ -302,14 +318,14 @@ cargo build --release --locked -p shigusa
 python3 tools/package_server.py linux-x64
 ```
 
-アーカイブ名は `shigusa-v<version>-<platform>.tar.gz`（Windows は `.zip`）です。バージョンは `shigusa --version`、ビューアのヘッダー、SDK の `hello.version` で確認できます。
+The archive name is `shigusa-v<version>-<platform>.tar.gz` (Windows is `.zip`). The version can be checked in `shigusa --version` , the viewer header, and `hello.version` of the SDK.
 
-### GitHub Releases に配布する
+### Distribute to GitHub Releases
 
-[GitHub Actions](../.github/workflows/build.yml) はブランチへの push、プルリクエスト、手動実行でビルドとテストを行います。リリースを作成するのは、`release.json` のバージョンと一致する `vX.Y.Z` タグを push したときだけです。
+[GitHub Actions](../.github/workflows/build.yml) builds and tests with pushes to branches, pull requests, and manual execution. Releases are created only when you push an `vX.Y.Z` tag that matches the version of `release.json`.
 
-1. `release.json` のバージョンを更新し、`python3 tools/release.py --sync` を実行します。差分を確認し、変更をコミットして `master` に push します。
-2. 配布するコミットで次のコマンドを実行します。タグのメッセージがリリースの説明になるので、変更点を記入してください。
+1. Update the version of `release.json` and run `python3 tools/release.py --sync`. Check the differences, commit the changes and push them to `master`.
+2. Run the following command on the commit you want to distribute. The message in the tag will describe the release, so enter the change point.
 
 ```sh
 python3 tools/release.py
@@ -318,11 +334,13 @@ git tag -a "$tag"
 git push origin "refs/tags/$tag"
 ```
 
-3. [ビルド一覧](https://github.com/w-okada/shigusa/actions/workflows/build.yml) で `release` ジョブの成功を確認し、[最新版](https://github.com/w-okada/shigusa/releases/latest) を開きます。
+3. [List of builds](https://github.com/w-okada/shigusa/actions/workflows/build.yml) confirms the success of the `release` job and opens [Latest version](https://github.com/w-okada/shigusa/releases/latest).
 
-サーバー 5 種類と SDK のテストがすべて通ると、同じビルドの成果物を固定ファイル名で登録します。README の `releases/latest/download/…` は最新版を指すため、リリースごとの書き換えは不要です。各リリースには 6 ファイルの SHA-256 を記録した `SHA256SUMS` も含まれます。
+When all 5 types of servers and SDK tests are passed, the result of the same build is registered with a fixed filename. The `releases/latest/download/…` of the README refers to the latest version, so you don't need to write it every release. Each release also includes a `SHA256SUMS` that records 6 files of SHA-256.
 
-## 検証する
+<a id="tests"></a>
+
+## Run tests
 
 ```sh
 cargo test --release --locked
@@ -331,7 +349,7 @@ rustup target add wasm32-unknown-unknown
 uv run --project tools/shigusa-gen python -m unittest discover -s tools/shigusa-gen/tests
 ```
 
-次はローカルのサーバーを起動した状態で実行します。自動テストはすべて生成APIを呼びません。
+Next, run with the local server started. All autotests do not call the generation API.
 
 ```sh
 uv run tools/verification/stream.py ws://127.0.0.1:8090/ws
@@ -340,4 +358,4 @@ uvx --from playwright playwright install chromium
 uv run tools/verification/browser.py --url http://127.0.0.1:8090/
 ```
 
-既存のChromiumを使う場合は実行ファイルのパスを `CHROMIUM` に設定できます。操作時の画像は `work/browser/` に出力されます。基準画像の更新は、意図した変更を目視確認してから `server/` で `UPDATE_SHIGUSA_GOLDEN=1 cargo test --release --test golden` を実行します。
+If you are using an existing Chromium, you can set the executable path to `CHROMIUM`. The image of the operation is output to `work/browser/`. Refreshing the base image is performed by `server/` on `UPDATE_SHIGUSA_GOLDEN=1 cargo test --release --test golden` after visually verifying the intended change.

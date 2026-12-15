@@ -49,6 +49,7 @@ jobs:
           node-version: 22
       - run: rustup target add wasm32-unknown-unknown
       - run: python3 tools/release.py
+      - run: python3 tools/check_i18n.py
       - run: python3 -m unittest discover -s tools -p test_release.py
       - run: npm ci && npm test && npm pack
         working-directory: sdk/typescript
@@ -68,6 +69,11 @@ jobs:
           python -m pip install playwright
           python -m playwright install --with-deps chromium
           python tools/verification/wasm.py
+          server/target/release/shigusa --assets server/assets serve --host 127.0.0.1 --project-root . 2> "$RUNNER_TEMP/viewer.log" &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl --fail --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:8090/
+          python tools/verification/i18n.py
       - uses: actions/upload-artifact@v7
         with:
           name: shigusa-typescript

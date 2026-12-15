@@ -1,6 +1,8 @@
 """Package a native binary, the configured characters and third-party notices."""
 
 import json
+import posixpath
+import re
 import shutil
 import subprocess
 import sys
@@ -62,12 +64,33 @@ def copy_guides(directory):
     repo = "https://github.com/w-okada/shigusa/blob/master/"
     (directory / "docs").mkdir(exist_ok=True)
     shutil.copy2(ROOT / "docs/viewer.png", directory / "docs")
-    for name in ("README.md", "docs/guide.md"):
-        text = (ROOT / name).read_text(encoding="utf-8")
-        text = text.replace("](../server/assets/", "](../assets/")
-        for link in ("docs/development.md", "sdk/typescript/README.md"):
-            relative = link.removeprefix("docs/") if name == "docs/guide.md" else link
-            text = text.replace(f"]({relative}", f"]({repo}{link}")
+    guides = [ROOT / "README.md", ROOT / "docs/guide.md"]
+    for locale in sorted((ROOT / "docs/i18n").iterdir()):
+        if locale.is_dir():
+            guides.extend([locale / "README.md", locale / "guide.md"])
+
+    for source in guides:
+        name = source.relative_to(ROOT)
+
+        def package_link(match, name=name):
+            href = match[1]
+            if href.startswith(("http:", "https:", "#")):
+                return match[0]
+            target = posixpath.normpath(posixpath.join(name.parent.as_posix(), href))
+            if target.startswith("server/assets/"):
+                href = posixpath.relpath(
+                    target.removeprefix("server/"), name.parent.as_posix()
+                )
+            elif target.split("#")[0].endswith(
+                ("development.md", "/sdk.md", "sdk/typescript/README.md")
+            ):
+                href = repo + target
+            return f"]({href})"
+
+        text = re.sub(
+            r"\]\(([^)]+)\)", package_link, source.read_text(encoding="utf-8")
+        )
+        (directory / name.parent).mkdir(parents=True, exist_ok=True)
         (directory / name).write_text(text, encoding="utf-8")
 
 

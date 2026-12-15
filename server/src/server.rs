@@ -270,6 +270,18 @@ fn javascript(script: &'static str) -> impl axum::response::IntoResponse {
     ([("content-type", "text/javascript")], script)
 }
 
+// Ship the viewer offline, including language switching in standalone builds.
+macro_rules! viewer_i18n {
+    ($($locale:literal),+ $(,)?) => {
+        concat!(
+            "const translations = {",
+            $(stringify!($locale), ":", include_str!(concat!("../static/locales/", $locale, ".json")), ",",)+
+            "};\n",
+            include_str!("../static/i18n.js")
+        )
+    };
+}
+
 pub async fn serve(
     cast: Vec<Avatar>,
     addr: SocketAddr,
@@ -279,6 +291,15 @@ pub async fn serve(
     let cast = Arc::new(RwLock::new(cast));
     let app = Router::new()
         .route("/ws", get(upgrade))
+        .route(
+            "/i18n.js",
+            get(|| async {
+                javascript(viewer_i18n!(
+                    "en", "ja", "zh-Hans", "zh-Hant", "ko", "es", "pt-BR", "fr", "de", "it", "ru",
+                    "ar", "hi", "id", "ms", "bn"
+                ))
+            }),
+        )
         .route(
             "/player.js",
             get(|| async { javascript(include_str!("../static/player.js")) }),

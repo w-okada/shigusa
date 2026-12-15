@@ -1,18 +1,20 @@
 # @shigusa/client
 
-WebSocket 配信と WebAssembly（WASM）によるローカル描画に共通の TypeScript SDK です。Node.js 22 以上とモジュール Worker 対応ブラウザで使える ESM パッケージです。型定義と WASM を同梱し、実行時に追加の npm 依存はありません。
+English · [日本語](../../docs/i18n/ja/sdk.md) · [简体中文](../../docs/i18n/zh-Hans/sdk.md) · [繁體中文](../../docs/i18n/zh-Hant/sdk.md) · [한국어](../../docs/i18n/ko/sdk.md) · [Español](../../docs/i18n/es/sdk.md) · [Português (Brasil)](../../docs/i18n/pt-BR/sdk.md) · [Français](../../docs/i18n/fr/sdk.md) · [Deutsch](../../docs/i18n/de/sdk.md) · [Italiano](../../docs/i18n/it/sdk.md) · [Русский](../../docs/i18n/ru/sdk.md) · [العربية](../../docs/i18n/ar/sdk.md) · [हिन्दी](../../docs/i18n/hi/sdk.md) · [Bahasa Indonesia](../../docs/i18n/id/sdk.md) · [Bahasa Melayu](../../docs/i18n/ms/sdk.md) · [বাংলা](../../docs/i18n/bn/sdk.md)
 
-## アプリに組み込む
+This is the TypeScript SDK common to WebSocket delivery and local drawing by WebAssembly (WASM). This is an ESM package for Node.js 22 or later and Module Worker compatible browsers. Includes type definition and WASM, no additional npm dependencies at runtime.
 
-[GitHub Releases から最新版をダウンロード](https://github.com/w-okada/shigusa/releases/latest/download/shigusa-client.tgz) し、`shigusa-client.tgz` をアプリの `package.json` と同じ場所に置いて実行します。展開や Rust のインストールは不要です。
+## Embed in Application
+
+Run [Download the latest version from GitHub Releases](https://github.com/w-okada/shigusa/releases/latest/download/shigusa-client.tgz) and place `shigusa-client.tgz` in the same location as `package.json` in the application. No expansion or Rust installation is required.
 
 ```sh
 npm install ./shigusa-client.tgz
 ```
 
-### ソースからパッケージを作る場合
+### Build a package from source
 
-Rust と Node.js 22 以上を用意し、Shigusa のリポジトリで実行します。
+Prepare Rust and Node.js 22 or higher, and run in the Shigusa repository.
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -21,17 +23,19 @@ npm ci
 npm pack
 ```
 
-生成された `shigusa-client-0.3.0.tgz` をアプリのプロジェクトにコピーし、アプリ側でインストールします。npm レジストリへの公開は不要です。
+Copy the generated `shigusa-client-0.3.0.tgz` to your application project and install it on the application side. Publication to the npm registry is not required.
 
 ```sh
 npm install ./shigusa-client-0.3.0.tgz
 ```
 
-同じマシンで開発する場合は、SDK 側で `npm ci && npm run build` を実行し、アプリ側で `npm install /path/to/shigusa/sdk/typescript` としても使えます。ソースを変更したら SDK を再ビルドしてください。
+If you are developing on the same machine, you can run `npm ci && npm run build` on the SDK side and use it as `npm install /path/to/shigusa/sdk/typescript` on the application side. Rebuild the SDK after changing the source.
 
-## WASM でローカル描画する
+<a id="wasm"></a>
 
-同梱の `server/assets/generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5/` をアプリの `assets/ito/` にコピーします。SDK の tgz はキャラクター素材を含みません。
+## Draw locally in WASM
+
+Copy the attached `server/assets/generated-5cedfc8e12ba3a6af7464a3a1c4f4cc5/` to the `assets/ito/` of the application. The tgz of the SDK does not contain character material.
 
 ```ts
 import { ShigusaClient } from "@shigusa/client";
@@ -42,17 +46,17 @@ const avatar = new ShigusaClient({
 avatar.onFrame(frame => console.log(frame.frameId, frame.payload.byteLength));
 await avatar.connect();
 avatar.setMode("demo");
-// 終了時に avatar.close() を呼ぶ。
+// Call avatar.close() when done.
 ```
 
-- Node.js の相対パスはプロセスの作業ディレクトリ基準です。`file:` URL と HTTP(S) URL も指定できます。
-- ブラウザでは配信するページを基準に素材の URL を解決します。静的配信なら `dist/` を一式そのまま配置し、`./dist/index.js` からインポートします。`worker.js` と `shigusa.wasm` も配信してください。別の場所の WASM は `wasmUrl` で指定できます。ブラウザが PNG を取得するため、公開範囲に注意してください。
-- `assets` には `avatar.json` が入るディレクトリを指定します。末尾のディレクトリ名が ID になります。複数なら `assets: { ito: "./assets/ito", other: "./assets/other" }` と指定し、`character` または `setCharacter()` で選択します。接続時に全素材を読み込むので、大きい場合は `timeoutMs` を調整します。
-- WebSocket の `url` は省きます。各クライアントは専用 Worker を 1 つ起動し、`close()` で終了します。WASM は `threads: 1`、`simd: false` 固定です。`processCpuPercent` は `null` です。JPEG は Rust の jpeg-encoder、ネイティブ版は libjpeg-turbo を使うので圧縮結果は異なります。
+- The relative path of Node.js is the working directory standard for the process. You can also specify `file:` URLs and HTTP(S) URLs.
+- The browser resolves the URL of the material based on the page to be distributed. For static distribution, place `dist/` as it is and import it from `./dist/index.js`. Please also provide `worker.js` and `shigusa.wasm`. You can specify WASM in another location as `wasmUrl`. Be careful with the public scope, as the browser will retrieve the PNG.
+- `assets` specifies the directory where `avatar.json` is stored. The directory name at the end is the ID. If multiple, specify `assets: { ito: "./assets/ito", other: "./assets/other" }` and select `character` or `setCharacter()`. All materials are loaded on connection, so adjust `timeoutMs` if large.
+- `url` of WebSocket is omitted. Each client starts one dedicated worker and exits at `close()`. WASM is fixed to `threads: 1` and `simd: false`. `processCpuPercent` is `null`. JPEG uses the jpeg-encoder of Rust, and the native version uses libjpeg-turbo, so the compression results are different.
 
-## 映像と操作
+## Video and controls
 
-WebSocket で使う場合はサーバーを起動します。`backend: "websocket"` は省略できます。
+If you use WebSocket, start the server. `backend: "websocket"` can be omitted.
 
 ```ts
 import { ShigusaClient, type VideoFrame } from "@shigusa/client";
@@ -72,7 +76,7 @@ avatar.onStats(stats => console.log(stats.fps, stats.dropped, avatar.droppedFram
 
 const unsubscribe = avatar.onFrame((frame: VideoFrame) => {
   if (frame.format !== "i420") return;
-  // この位置でアプリの映像処理へ渡す。非同期ならその Promise を返す。
+  // Pass the frame to your app. Return the Promise for async work.
   console.log(frame.frameId, frame.timestampUs, frame.width, frame.height, frame.payload.length);
 });
 
@@ -80,101 +84,103 @@ const hello = await avatar.connect();
 console.log(hello.character, hello.expressions);
 avatar.setMode("manual");
 avatar.setExpression("smile");
-avatar.setParam("headYaw", 1);    // 顔を画面右へ 45°（左右45°の描画が有効な場合）
-avatar.setParam("bodyYaw", 0.5);  // 上半身を画面右へ 22.5°
+avatar.setParam("headYaw", 1);    // Turn 45° to screen right when supported and enabled.
+avatar.setParam("bodyYaw", 0.5);  // Turn the torso 22.5° to screen right.
 avatar.setMouthShape("a");
 
-// 実際のアプリではルーム退出時などに呼ぶ。
+// Call this when leaving the room.
 function stop() {
   unsubscribe();
   avatar.close();
 }
 ```
 
-### 顔と上半身の向き
+### Face and upper body orientation
 
-手動モードでは `headYaw` と `bodyYaw` を独立して指定できます。どちらも画面左が `-1`、正面が `0`、画面右が `1` です。各値は正面を基準にします。たとえば体を右に向けたまま顔だけ正面に戻すには、`avatar.setParam("headYaw", 0)` を呼びます。回転中も自動まばたき、表情、口形、`mouthOpen` によるリップシンクが使えます。
+In manual mode, you can specify `headYaw` and `bodyYaw` independently. Both are `-1` on the left of the screen, `0` on the front and `1` on the right. Each value is based on the face. For example, to return the body to the right and only the face to the front, call `avatar.setParam("headYaw", 0)`. Automatic blink, expression, mouth shape, and lip sync by `mouthOpen` can be used during rotation.
 
-`hello.hasPaintedViews` は左右45°用の素材が揃っているかを示します。対応キャラクターでは `hello.view.painted` が初期状態で `true` になり、最大角度は左右 45° です。非対応の場合は `painted: true` を送っても `false` のままで、顔の上限は最大 21° です。顔の上限はキャラクターごとに変更できます。`hello.params.find(p => p.id === "headYaw")?.maxDegrees` で上限を度数で取得できます。旧サーバーではこのフィールドが省略されます。追従・デモモードでは向きが自動制御されます。
+`hello.hasPaintedViews` indicates whether the material for 45° left and right is available. In the corresponding character, `hello.view.painted` is initially `true`, and the maximum angle is 45° left or right. In case of non-compliance, `painted: true` is sent but `false` remains, and the upper limit of the face is 21°. The upper limit of faces can be changed for each character. You can get the upper limit in degrees with `hello.params.find(p => p.id === "headYaw")?.maxDegrees`. Old servers omitted this field. In the tracking and demo mode, the direction is automatically controlled.
 
-`avatar.setView({ painted: false })` で全キャラクターを従来の描画に切り替えられます。顔の上限は左右 21°（キャラクターの設定がこれより小さければその値）です。体は横幅と位置で向きを表現し、`bodyYaw` の `maxDegrees` は省略されます。`onHello` で切り替え後の上限を受け取れます。`painted: true` で標準描画に戻ります。`preset` を指定するときに `painted` を省くとキャラクターごとの初期値に戻るため、従来の描画を続けるには `avatar.setView({ preset: "face", painted: false })` のように指定してください。
+`avatar.setView({ painted: false })` allows you to switch all characters to conventional drawing. The upper limit of the face is 21° left and right (the value if the character's setting is smaller than this). The body represents the orientation by width and position, `maxDegrees` of `bodyYaw` is omitted. `onHello` can receive the maximum after switching. Returns to standard drawing in `painted: true`. When specifying `preset`, omission of `painted` will return to the initial values for each character. To continue drawing as usual, specify it as `avatar.setView({ preset: "face", painted: false })`.
 
-`painted` がオンで `hello.hasPaintedViews === true` のとき、`full`、`portrait`、`face` は正面と左右 45° の原画を使えます。旧形式の `layers-v1` では顔のベースと胴体を個別に補間します。WASM では `parts/turn_face_left.png`、`parts/turn_face_right.png`、`parts/turn_torso_left.png`、`parts/turn_torso_right.png` も配信してください。
+When `painted` is on and `hello.hasPaintedViews === true` is on, `full` , `portrait` , and `face` can use front-facing and 45° left-right original drawings. In the old `layers-v1` format, the base of the face and the trunk are separately interlaced. In WASM, you should also distribute `parts/turn_face_left.png` , `parts/turn_face_right.png` , `parts/turn_torso_left.png` and `parts/turn_torso_right.png`.
 
-左右45°を選んで新規生成した人物の `keyed-v1` は、左右の斜め顔を収めた `parts/turn_head.png` と `parts/turn_torso_left.png`、`parts/turn_torso_right.png` を使います。WASM ではこの3枚も配信し、`avatar.json` の `headTurn` を保持してください。
+The `keyed-v1` of the newly generated figure, selected with 45° left and right, uses `parts/turn_head.png`, `parts/turn_torso_left.png`, and `parts/turn_torso_right.png`, which capture the left and right oblique faces. In WASM, distribute all three and keep `headTurn` in `avatar.json`.
 
-同梱の「いと」は専用の描画を使います。その場歩行と前進中も原画を使います。全身表示やズームアウトで腰まで映るときは、左右45°の全身原画を使い、体の向きに合わせてスカートのひだや膝、靴の側面まで描画します。前進時の移動先はカメラの方向です。パーツの表示状態を変更すると、角度の上限を保ったまま正面のパーツを変形して描画します。WASM で使う際は `preview.png` と `parts/turn_left.png`、`parts/turn_right.png` に加え、`ito-v2` では `parts/turn_full_left.png` と `parts/turn_full_right.png` も配信してください。
+The included 「いと」 uses its own drawing. The original drawing is used both when walking on the spot and when moving forward. When the whole body is shown or zoom out to the waist, use a 45-degree left and right full-body drawing, and draw the skirt's hem, knee, and shoe's side in accordance with the body orientation. When moving forward, the direction of movement is in the direction of the camera. When changing the display state of a part, the front part is deformed and drawn while maintaining the upper limit of the angle. If you use WASM, you should distribute `preview.png` , `parts/turn_left.png` and `parts/turn_right.png` in addition to `ito-v2`, `parts/turn_full_left.png` and `parts/turn_full_right.png`.
 
-### フレームの所有権と時刻
+### Frame ownership and time
 
-- `frame.payload` は AVF1 ヘッダーを除いた `Uint8Array` です。全リスナーが同じデータを参照します。読み取り専用として扱ってください。`payload.buffer` にはヘッダーも入ります。
-- 先頭オフセット 0 が必要な API や所有権を渡す相手には `frame.copyPayload()` を使います。I420 では Y、U、V が隙間なく並び、長さは `width * height * 3 / 2`。JPEG では単独でデコードできる 1 枚の画像です。
-- `frameId` と `timestampUs` はどちらも `bigint`。番号は接続ごとに 1 から始まり、破棄や設定変更により欠番が生じます。時刻はサーバーまたは Worker の描画開始時の単調増加時計（µs）です。再接続時には差分の基準を取り直してください。
-- WebRTC の映像フレームへの変換、トラック管理、音声との同期や割り込み処理は、SDK をインポートするアプリ側で実装します。映像サイズは各フレームから取得します。
-- 自前の WebSocket で受信した場合は `parseAvf1(packet)` だけをインポートできます。引数は `ArrayBuffer` または `Uint8Array`（Node.js の Buffer を含む）。不正なヘッダーやサイズには例外を送出します。
+- `frame.payload` is `Uint8Array` excluding the AVF1 header. All listeners refer to the same data. Treat it as read-only. `payload.buffer` also contains headers.
+- Use API where a front-end offset of 0 is required, or `frame.copyPayload()` for transferring ownership. In I420, Y, U, and V are lined without gaps, and the length is `width * height * 3 / 2`. This is a single image that can be decoded by JPEG on its own.
+- `frameId` and `timestampUs` are both `bigint`. The number starts with 1 for each connection, and is missing due to abandonment or configuration changes. Time is the incremental clock (µs) of the server or worker drawing start. When reconnecting, reset the difference criteria.
+- The conversion of WebRTC to video frames, track management, synchronization with audio, and interpolation processing are implemented on the application side that imports the SDK. The video size is obtained from each frame.
+- If you received the message in your previous WebSocket, you can import only `parseAvf1(packet)`. The arguments are `ArrayBuffer` or `Uint8Array` (including the buffer of Node.js). Send exceptions for invalid headers and sizes.
 
-## 接続と通知
+## Connections and Notifications
 
-| API | 動作 |
+| API | Action |
 | --- | --- |
-| `new ShigusaClient(options?)` | 既定 URL は `ws://127.0.0.1:8090/ws`。形式の優先順は `format`、URL のクエリ、サーバー既定の JPEG。任意で `character` に ID、映像設定をトップレベルに指定。 |
-| `await connect()` | 選択したキャラクターの hello と、指定した形式・寸法に一致する最初の映像を待ち、`Hello` を返す。先頭の映像も必要なら接続前に購読する。 |
-| `await configure({ format: "jpeg", jpegQuality: 80 })` | 部分更新。変更後の形式・寸法に一致するフレームを待つ。fps、品質などは AVF1 で確認できないため適用完了は保証しない。 |
-| `await setCharacter(id)` | 選択後の hello と映像を待ち、`Hello` を返す。同じ ID なら再選択せず現在の hello を返す。 |
-| `connected` / `hello` | 接続準備済みかどうかと、最後に受け取った対象キャラクターの情報。hello は全操作の現在値を表さない。 |
-| `onHello` / `onStats` / `onWalk` | 選択中キャラクターの情報、約 1 秒ごとの集計、歩行状態を通知。キャラクター一覧の更新でも hello が届く。 |
-| `onFrame` | フレームごとに呼ぶ。リスナーが返した Promise の処理中は、そのリスナー用に最新の 1 枚だけを待機させる。 |
-| `droppedFrames` | 処理待ち中に置き換えた枚数。全購読の合計で接続ごとに初期化。サーバーまたは Worker 側の破棄数は `stats.dropped`。 |
-| `onError` / `onDisconnect` | 解析・購読処理などのエラーと、意図しない切断を通知。接続・設定変更の失敗は呼び出し元でも Promise の拒否を処理する。 |
-| `close()` | 保留中の処理と再試行を中止して切断。手動での再接続には同じインスタンスを使える。 |
+| `new ShigusaClient(options?)` | The default URL is `ws://127.0.0.1:8090/ws`. The order of priority for the format is `format`, URL query, server default JPEG. Specify ID and video settings at the top level arbitrarily for `character`. |
+| `await connect()` | Wait for hello from the selected character and the first image matching the specified format and size, and return `Hello`. If necessary, subscriber can also subscribe to the top video before connection. |
+| `await configure({ format: "jpeg", jpegQuality: 80 })` | Partial update. We wait for a frame that matches the format and size after the change. The application is not guaranteed because fps, quality, etc. cannot be verified in AVF1. |
+| `await setCharacter(id)` | Wait for hello and video after selection, return `Hello`. Returns the current hello without re-selecting if the same ID is used. |
+| `connected` / `hello` | Information about the last target character received, whether or not it is ready to connect. hello does not represent the current value of all operations. |
+| `onHello` / `onStats` / `onWalk` | Information about the selected character, aggregation every about 1 second, and notification of walking status. The hello message is also sent when the character list is updated. |
+| `onFrame` | Calls frame by frame. During the processing of a Promise returned by a listener, only the latest one is held for that listener. |
+| `droppedFrames` | The number of copies replaced while waiting for processing. Initialization per connection by the total of all subscriptions. The number of server or worker side destructions is `stats.dropped`. |
+| `onError` / `onDisconnect` | It notifies errors such as parsing and subscription processing, and unintended disconnection. Failure of connection and configuration changes will be treated as a denial of promise even by the caller. |
+| `close()` | The process and retry during the retention are interrupted and cut off. The same instance can be used for manual reconnection. |
 
-各 `on…(listener)` は購読解除関数を返します。購読は再接続後も継続します。すでに実行中のアプリ側の処理は中断しません。
+Each `on…(listener)` returns a unsubscribe function. The subscription will continue after reconnecting. Does not interrupt the application-side processing of already running applications.
 
-接続・設定変更・キャラクター選択は 1 件ずつ await してください。`timeoutMs` の既定値は各 5,000 ms です。タイムアウト時には未確定の接続を閉じます。映像設定の範囲は幅・高さが 64〜2048 の偶数、fps が 1〜120、threads が 1〜32、maxError が 0〜4、jpegQuality が 1〜100、simd は真偽値です。
+Wait for connections, configuration changes, and character selections one by one. The default value for `timeoutMs` is 5,000 ms each. Close unconfirmed connections when timeout. The video settings range is an even number of width and height 64 to 2048, fps is 1 to 120, threads is 1 to 32, maxError is 0 to 4, jpegQuality is 1 to 100, and simd is true or false.
 
-`reconnect: true` なら初回接続の成功後、予期しない切断で 250 ms から最大 5 秒まで待ち時間を倍増させながら再試行します。既定はオフです。初回の接続失敗時はアプリにエラーを返します。再接続時はキャラクターと映像設定を指定し直し、最後に送った操作を復元します。前進の再実行や歩行の途中位置、アニメーション時刻の復元は行いません。
+`reconnect: true` will try again after the initial successful connection, with an unexpected disconnection doubling the wait time from 250 ms to a maximum of 5 seconds. The default is off. Return an error to the application when the initial connection fails. When reconnecting, the character and video settings are respecified, and the last action sent is restored. Does not restore reruns of forward movements, walking positions, or animation times.
 
-## 操作
+## Operations
 
-接続完了後に使います。無効な ID や範囲外の数値には送信前に例外が発生します。サーバーは操作ごとの成功応答を返しません。
+Use after connection is completed. Invalid IDs and out-of-range numbers will be exceptioned before sending. The server does not return a success response for each operation.
 
-| メソッド | 指定例・使い方 |
+| Method | Specification examples and uses |
 | --- | --- |
-| `setMode("manual")` | `pointer`（既定）、`manual`、`demo`。ボットが顔の向きなどを指定するときは manual。 |
-| `setPointer(0.3, -0.2)` | x、y は各 −1〜1。右・上が正。 |
-| `setView({ preset: "portrait" })` | `full`（全身）、`portrait`（ポートレイト）、`face`（顔）。接続時とキャラクター切り替え時は `portrait` です。選び直すと微調整をリセットします。 |
-| `setView({ zoom: 1.2, panY: -0.4 })` | 選択中の画角を基準に調整します。zoom は 0.2〜4、panX、panY は −2〜2。 |
-| `setMotion({ autoBlink: true, breath: false, sway: true })` | 自動動作を部分更新。manual でも有効。 |
-| `setExpression("smile")` | `hello.expressions` から選択。 |
-| `setMouthShape("rest")` | `hello.mouthShapes` から選択。口形と表情では後に指定した口の設定が優先される。 |
-| `setParam("mouthOpen", 0.5)` | `hello.params` の ID と範囲を使う。口角を維持する場合は開きだけを変更。 |
-| `setPart("hair_back", false)` | `hello.parts` の ID と表示の真偽値。 |
-| `walk({ action: "walk", speed: 1, softness: 0.5 })` | `hello.canWalkInPlace` または `hello.canWalk` が真なら walk、stop、reset を使用可能。forward と脚の手動操作には `hello.canWalk` が必要。速度 0.5〜1.8、柔らかさ 0〜1。 |
-| `reset()` | 手動値・プリセット遷移と歩行を初期化。ビュー、モード、パーツ表示、自動動作の設定は維持。 |
+| `setMode("manual")` | `pointer` (default), `manual`, `demo`. Manual is used when the bot specifies face orientation, etc. |
+| `setPointer(0.3, -0.2)` | x and y are −1 to 1 respectively. Right and top are correct. |
+| `setView({ preset: "portrait" })` | `full` (full body), `portrait` (portrait), `face` (face). The `portrait` is used when connecting and when switching characters. Re-selecting will reset the fine-tuning. |
+| `setView({ zoom: 1.2, panY: -0.4 })` | Adjusts the angle of the selected image to the standard. Zoom is 0.2 to 4, panX and panY are −2 to 2. |
+| `setMotion({ autoBlink: true, breath: false, sway: true })` | Partial update of the automatic operation. Manual is also valid. |
+| `setExpression("smile")` | Choose from `hello.expressions`. |
+| `setMouthShape("rest")` | Choose from `hello.mouthShapes`. In terms of mouth shape and expression, the setting of the mouth specified later is given priority. |
+| `setParam("mouthOpen", 0.5)` | Use the ID and range of `hello.params`. If the mouth angle is maintained, only the opening is changed. |
+| `setPart("hair_back", false)` | The ID of `hello.parts` and the displayed true or false value. |
+| `walk({ action: "walk", speed: 1, softness: 0.5 })` | If `hello.canWalkInPlace` or `hello.canWalk` is true, walk, stop, and reset can be used. `hello.canWalk` is required for manual operation of forward and foot. The velocity of 0.5 to 1.8, softness of 0 to 1. |
+| `reset()` | Initialization of manual values, preset transition and walking. The settings of view, mode, part display, and automatic action are maintained. |
 
-## 開発とテスト
+## Development and testing
 
 ```sh
 npm ci
 npm test
 npm run bench
-# 別のターミナルで Shigusa を起動してから実行
+# Start Shigusa in another terminal first.
 SHIGUSA_URL=ws://127.0.0.1:8090/ws npm run test:server
 SHIGUSA_URL=ws://127.0.0.1:8090/ws npm run test:parity
 SHIGUSA_URL=ws://127.0.0.1:8090/ws npm run bench
 ```
 
-実サーバーテストは、接続先の既存キャラクターを自分のセッション内で順に選択します。生成 API は使いません。
+The real server test selects the existing characters of the connected host in sequence within its own session. No generation API used.
 
-`test:parity` は3 つの画角と異なる出力サイズで、手動ポーズの I420 をバイト比較します。`bench` は WASM を計測し、`SHIGUSA_URL` を指定するとネイティブ版も計測します。サーバーには同梱の「いと」を元の ID で登録してください。ブラウザの確認には `uv run --with playwright playwright install chromium` の後、`uv run ../../tools/verification/wasm.py` を実行します。
+`test:parity` is a different output size with three different angles, and byte compares I420 with manual pose. `bench` measures WASM, and if you specify `SHIGUSA_URL`, the native version is also measured. Please register the included 「いと」 with the original ID on the server. Run `uv run ../../tools/verification/wasm.py` after `uv run --with playwright playwright install chromium` to verify the browser.
 
-### 計測例
+<a id="measurements"></a>
 
-Linux x64、Core i9-14900KF、Node.js 24.22.1、同梱の「いと」、全身、デモ、648 × 864、30 fps、描画 1 スレッド、JPEG 品質 85。起動直後の区間を除く約 3 秒の平均です。処理時間は変形・描画・エンコードの合計で、転送やアプリ側の処理は含みません。
+### Measurement case
 
-| 実行環境 | I420 | JPEG |
+Linux x64, Core i9-14900KF, Node.js 24.22.1, included 「いと」, full body, demo, 648 × 864, 30 fps, drawing 1 thread, JPEG quality 85. This is an average of about 3 seconds, excluding the interval immediately after startup. Processing time is the sum of transformation, drawing, and encoding, not including transfer or application-side processing.
+
+| Runtime | I420 | JPEG |
 | --- | ---: | ---: |
-| ネイティブ（WebSocket） | 8.41 ms / 30.0 fps | 7.91 ms / 30.1 fps |
+| Native (WebSocket) | 8.41 ms / 30.0 fps | 7.91 ms / 30.1 fps |
 | Node.js（WASM） | 10.34 ms / 30.1 fps | 12.40 ms / 30.0 fps |
 
-同じマシンの Chromium 158 では、ウォームアップ後の約 1 秒で WASM の I420 は 9.14 ms（30.2 fps）、JPEG は 12.55 ms（30.0 fps） でした。数値は CPU、ブラウザ、素材、同時実行数で変わります。
+On Chromium 158 on the same machine, WASM's I420 was 9.14 ms (30.2 fps) and JPEG's 12.55 ms (30.0 fps) at about one second after warm-up. The values vary with CPU, browser, material, and number of simultaneous executions.

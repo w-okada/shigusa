@@ -53,7 +53,7 @@ class Pane {
       this.forward = false;
       this.cancelReaction();
       this.player.flushFrames();
-      this.player.stream.textContent = "再接続中";
+      this.player.stream.textContent = t("reconnecting");
       updateStatus();
       this.retry = setTimeout(() => this.connect(), 1000);
     };

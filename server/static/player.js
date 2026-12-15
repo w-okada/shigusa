@@ -160,7 +160,7 @@ function createPlayer(tile) {
         }
         context.drawImage(bitmap, 0, 0);
       } catch (err) {
-        console.warn("JPEG のデコードに失敗しました", err);
+        console.warn(t("decodeFailed"), err);
         return;
       } finally {
         bitmap?.close();
@@ -179,21 +179,21 @@ function createPlayer(tile) {
     const now = performance.now(),
       ms = (x) => x.toFixed(2) + " ms";
     values = {
-      配信: s.fps.toFixed(1) + " fps",
-      表示: ((displayed * 1000) / (now - last)).toFixed(1) + " fps",
+      stream: s.fps.toFixed(1) + " fps",
+      display: ((displayed * 1000) / (now - last)).toFixed(1) + " fps",
       CPU:
         s.processCpuPercent == null
           ? "—"
           : s.processCpuPercent.toFixed(1) + " %",
-      破棄: s.dropped + " 枚",
-      変形: ms(s.deformMs),
-      描画: ms(s.rasterMs),
-      エンコード: ms(s.encodeMs),
-      デコード: s.format === "jpeg" ? ms(decodeMs / Math.max(1, displayed)) : "—",
-      フレーム容量: (s.bytesPerFrame / 1024).toFixed(1) + " KiB",
-      受信帯域: ((received * 8) / (now - last) / 1000).toFixed(1) + " Mbps",
-      フレームID: frameId ? String(frameId) : "—",
-      描画間隔: intervalMs === null ? "—" : ms(intervalMs),
+      dropped: String(s.dropped),
+      deform: ms(s.deformMs),
+      raster: ms(s.rasterMs),
+      encode: ms(s.encodeMs),
+      decode: s.format === "jpeg" ? ms(decodeMs / Math.max(1, displayed)) : "—",
+      frameSize: (s.bytesPerFrame / 1024).toFixed(1) + " KiB",
+      bandwidth: ((received * 8) / (now - last) / 1000).toFixed(1) + " Mbps",
+      frameId: frameId ? String(frameId) : "—",
+      interval: intervalMs === null ? "—" : ms(intervalMs),
     };
     last = now;
     displayed = decodeMs = received = 0;
@@ -204,7 +204,7 @@ function createPlayer(tile) {
     intervalMs = values = null;
     last = performance.now();
     displayed = decodeMs = received = 0;
-    stream.textContent = "フレーム待機中";
+    stream.textContent = t("waiting");
     context.clearRect(0, 0, canvas.width, canvas.height);
     rawCanvas.hidden = true;
     canvas.hidden = false;

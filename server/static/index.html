@@ -61,7 +61,7 @@
       font-weight: 650;
     }
     #status {
-      margin-left: auto;
+      margin-inline-start: auto;
       color: var(--dim);
       font-size: 13px;
     }
@@ -154,7 +154,7 @@
     }
     .tileName option { background: #222630; }
     .stream {
-      margin-left: auto;
+      margin-inline-start: auto;
       color: var(--dim);
       font: 11px ui-monospace, monospace;
       white-space: nowrap;
@@ -175,7 +175,7 @@
     .removeTile:hover { color: #ffd1ca; background: #573336; }
     @container (max-width: 340px) {
       .stream { display: none; }
-      .removeTile { margin-left: auto; }
+      .removeTile { margin-inline-start: auto; }
       .tileName { max-width: 75%; }
     }
     .viewport {
@@ -438,6 +438,15 @@
       header > svg { display: none; }
       #status { font-size: 12px; }
     }
+    #language { width: auto; max-width: 145px; }
+    button, label, .row > *, .switches > * { min-width: 0; overflow-wrap: anywhere; }
+    #yawPresets, #walkStyle, #qAngle, input[type=range], output, #metrics strong { direction: ltr; }
+    #metrics strong { display: block; }
+    [dir=rtl] #metrics strong { text-align: right; }
+    @media (max-width: 800px) {
+      header { flex-wrap: wrap; height: auto; min-height: 52px; padding-block: 6px; }
+      #language { max-width: 110px; }
+    }
   </style>
   <link rel="stylesheet" href="/generation.css" />
   <header>
@@ -457,26 +466,27 @@
     <h1>Shigusa</h1>
     <span id="version"></span>
     <a id="github" href="https://github.com/w-okada/shigusa" target="_blank"
-       rel="noopener noreferrer" aria-label="Shigusa の GitHub リポジトリを新しいタブで開く">
+       rel="noopener noreferrer" data-i18n-aria-label="github" aria-label="Shigusa の GitHub リポジトリを新しいタブで開く">
       GitHub
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor"
            stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M4 12 12 4M5 4h7v7" />
       </svg>
     </a>
-    <span id="status" role="status">接続中</span>
-    <button id="addTile" disabled>＋ 表示を追加</button>
+    <select id="language" data-i18n-aria-label="language" aria-label="言語"></select>
+    <span id="status" role="status" data-i18n="connecting">接続中</span>
+    <button id="addTile" disabled data-i18n="addTile">＋ 表示を追加</button>
   </header>
   <main>
     <div class="stage">
-      <div id="tiles" aria-label="キャラクター表示"></div>
+      <div id="tiles" data-i18n-aria-label="tiles" aria-label="キャラクター表示"></div>
       <template id="tileTemplate">
         <figure>
           <figcaption class="tileHead">
             <span class="signal"></span>
-            <select class="tileName" aria-label="この画面のキャラクター"></select>
-            <span class="stream">フレーム待機中</span>
-            <button class="removeTile" title="この表示を削除" aria-label="この表示を削除">×</button>
+            <select class="tileName" data-i18n-aria-label="tileCharacter" aria-label="この画面のキャラクター"></select>
+            <span class="stream" data-i18n="waiting">フレーム待機中</span>
+            <button class="removeTile" data-i18n-title="removeTile" title="この表示を削除" data-i18n-aria-label="removeTile" aria-label="この表示を削除">×</button>
           </figcaption>
           <div class="viewport">
             <canvas class="jpeg"></canvas>
@@ -487,7 +497,7 @@
       <div id="stageInfo">
         <div class="row">
           <span id="statsName"></span>
-          <span id="mouseHelp">ホイールでズーム　右ドラッグで移動　クリックで表情を変更</span>
+          <span id="mouseHelp" data-i18n="mouseHelp">ホイールでズーム　右ドラッグで移動　クリックで表情を変更</span>
         </div>
         <div id="metrics"></div>
       </div>
@@ -495,88 +505,88 @@
     <aside>
       <section>
         <div class="row">
-          <h2>キャラクター</h2>
-          <button id="reset">表情をリセット</button>
+          <h2 data-i18n="character">キャラクター</h2>
+          <button id="reset" data-i18n="reset">表情をリセット</button>
         </div>
         <div id="characterRow">
-          <select id="character" aria-label="キャラクター"></select>
-          <button id="createCharacter" aria-haspopup="dialog">＋ 作成</button>
+          <select id="character" data-i18n-aria-label="character" aria-label="キャラクター"></select>
+          <button id="createCharacter" aria-haspopup="dialog" data-i18n="create">＋ 作成</button>
         </div>
         <div id="characterFiles">
-          <button id="downloadCharacter" title="選択中のキャラクターをZIPで保存">
+          <button id="downloadCharacter" data-i18n-title="downloadHint" title="選択中のキャラクターをZIPで保存">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
-            ダウンロード
+            <span data-i18n="download">ダウンロード</span>
           </button>
-          <button id="uploadCharacter" title="保存済みのキャラクターZIPを追加">
+          <button id="uploadCharacter" data-i18n-title="uploadHint" title="保存済みのキャラクターZIPを追加">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>
-            アップロード
+            <span data-i18n="upload">アップロード</span>
           </button>
           <button id="reviewCharacter" aria-haspopup="dialog">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10l2 2 4-4"/></svg>
-            品質確認・修復
+            <span data-i18n="review">品質確認・修復</span>
           </button>
           <input type="file" id="characterZip" accept=".zip,application/zip" hidden />
         </div>
         <div id="transferStatus" role="status" hidden></div>
-        <div id="sharedNote" hidden>ここから下の操作は全員に反映されます。</div>
+        <div id="sharedNote" hidden data-i18n="shared">ここから下の操作は全員に反映されます。</div>
         <div class="actions" id="modes"></div>
-        <h2 id="framingTitle">画角</h2>
+        <h2 id="framingTitle" data-i18n="framing">画角</h2>
         <div class="actions" id="framing" role="group" aria-labelledby="framingTitle"></div>
         <div id="paintedViews" hidden>
-          <label><input type="checkbox" id="painted" disabled /> 左右45°の描画を使う</label>
+          <label><input type="checkbox" id="painted" disabled /> <span data-i18n="painted">左右45°の描画を使う</span></label>
           <small id="paintedHint"></small>
         </div>
       </section>
       <section id="yaw" hidden>
-        <div class="row"><h2>顔と体の向き</h2><small>操作すると手動に切り替わります</small></div>
-        <div class="actions" id="yawPresets" role="group" aria-label="顔と体を一緒に回す">
-          <button data-turn="-1">左向き</button>
-          <button data-turn="0">正面</button>
-          <button data-turn="1">右向き</button>
+        <div class="row"><h2 data-i18n="yaw">顔と体の向き</h2><small data-i18n="manualHint">操作すると手動に切り替わります</small></div>
+        <div class="actions" id="yawPresets" role="group" data-i18n-aria-label="turn" aria-label="顔と体を一緒に回す">
+          <button data-turn="-1" data-i18n="left">左向き</button>
+          <button data-turn="0" data-i18n="front">正面</button>
+          <button data-turn="1" data-i18n="right">右向き</button>
         </div>
         <div id="yawParams"></div>
       </section>
       <section id="legs" hidden>
         <div class="row">
-          <h2 id="walkTitle">歩行デモ</h2>
-          <button id="home">立ち位置を戻す</button>
+          <h2 id="walkTitle" data-i18n="walkDemo">歩行デモ</h2>
+          <button id="home" data-i18n="home">立ち位置を戻す</button>
         </div>
         <div class="actions" id="gait"></div>
-        <div id="walkStyle" role="group" aria-label="歩き方">
-          <button id="standard">標準</button>
-          <input type="range" id="softness" aria-label="しなやかさ"
+        <div id="walkStyle" role="group" data-i18n-aria-label="gait" aria-label="歩き方">
+          <button id="standard" data-i18n="standard">標準</button>
+          <input type="range" id="softness" data-i18n-aria-label="softness" aria-label="しなやかさ"
             min="0" max="100" step="1" value="100" />
-          <button id="soft">しなやか</button>
+          <button id="soft" data-i18n="soft">しなやか</button>
         </div>
-        <label>歩く速さ
+        <label><span data-i18n="speed">歩く速さ</span>
           <input type="range" id="speed" min="0.5" max="1.8" step="0.1" value="1" />
           <output id="rate">1.0×</output>
         </label>
         <div id="legParams"></div>
       </section>
       <section>
-        <h2>表情</h2>
+        <h2 data-i18n="expression">表情</h2>
         <div class="actions" id="expressions"></div>
-        <h2>口形</h2>
+        <h2 data-i18n="mouth">口形</h2>
         <div class="actions" id="mouths"></div>
         <div class="switches" id="motion"></div>
       </section>
       <section id="ears" hidden>
-        <h2>猫耳</h2>
+        <h2 data-i18n="catEars">猫耳</h2>
         <div id="earParams"></div>
       </section>
       <section>
-        <h2>配信設定</h2>
+        <h2 data-i18n="settings">配信設定</h2>
         <div class="pairs">
-          <label>転送形式
+          <label><span data-i18n="format">転送形式</span>
             <select id="format">
               <option value="jpeg">JPEG</option>
               <option value="i420">I420 RAW</option>
             </select>
           </label>
-          <label>解像度<select id="size"></select></label>
+          <label><span data-i18n="resolution">解像度</span><select id="size"></select></label>
           <label
-            >フレームレート<input
+            ><span data-i18n="fps">フレームレート</span><input
               type="number"
               id="fps"
               min="1"
@@ -584,27 +594,27 @@
               value="30"
           /></label>
           <label
-            >スレッド数<input
+            ><span data-i18n="threads">スレッド数</span><input
               type="number"
               id="threads"
               min="1"
               max="32"
               value="1"
           /></label>
-          <label>メッシュ間引き<select id="maxError"></select></label>
+          <label><span data-i18n="mesh">メッシュ間引き</span><select id="maxError"></select></label>
           <div class="switches" id="features"></div>
         </div>
-        <label id="qualityControl">JPEG 品質
+        <label id="qualityControl"><span data-i18n="jpegQuality">JPEG 品質</span>
           <input type="range" id="jpegQuality" min="1" max="100" value="85" />
           <output for="jpegQuality" id="qualityValue">85</output>
         </label>
       </section>
       <details>
-        <summary>画角の微調整とパラメーター</summary>
+        <summary data-i18n="fineTune">画角の微調整とパラメーター</summary>
         <div id="manual"></div>
       </details>
       <details>
-        <summary>パーツの表示</summary>
+        <summary data-i18n="parts">パーツの表示</summary>
         <div id="parts"></div>
       </details>
     </aside>
@@ -613,118 +623,118 @@
     <div class="row">
       <div>
         <div class="q-kicker" id="qName"></div>
-        <h2 id="qualityTitle">品質確認・修復</h2>
+        <h2 id="qualityTitle" data-i18n="review">品質確認・修復</h2>
       </div>
-      <button id="qClose" aria-label="品質確認を閉じる">×</button>
+      <button id="qClose" data-i18n-aria-label="closeReview" aria-label="品質確認を閉じる">×</button>
     </div>
     <form id="qAuth" hidden>
-      <label for="qCode">LAN 経由で操作するには生成用コードを入力してください。</label>
+      <label for="qCode" data-i18n="lanCode">LAN 経由で操作するには生成用コードを入力してください。</label>
       <input id="qCode" type="password" autocomplete="off" required />
-      <button class="primary">確認する</button>
+      <button class="primary" data-i18n="verify">確認する</button>
     </form>
     <div id="qMessage" role="status" hidden></div>
     <div id="qBody" hidden>
       <div class="q-player">
-        <div id="qModes" role="group" aria-label="確認する動き"></div>
+        <div id="qModes" role="group" data-i18n-aria-label="motions" aria-label="確認する動き"></div>
         <div id="qImages">
-          <figure><canvas id="qBefore" width="320" height="400"></canvas><figcaption>現在</figcaption></figure>
-          <figure id="qAfterBox" hidden><canvas id="qAfter" width="320" height="400"></canvas><figcaption>修復案</figcaption></figure>
+          <figure><canvas id="qBefore" width="320" height="400"></canvas><figcaption data-i18n="current">現在</figcaption></figure>
+          <figure id="qAfterBox" hidden><canvas id="qAfter" width="320" height="400"></canvas><figcaption data-i18n="draft">修復案</figcaption></figure>
         </div>
         <div id="qScrub">
-          <button id="qPlay">▶ 再生</button>
-          <input id="qAngle" type="range" min="0" max="12" value="6" aria-label="顔と体の向き" />
-          <output id="qDegrees" for="qAngle">正面</output>
+          <button id="qPlay" data-i18n="play">▶ 再生</button>
+          <input id="qAngle" type="range" min="0" max="12" value="6" data-i18n-aria-label="yaw" aria-label="顔と体の向き" />
+          <output id="qDegrees" for="qAngle" data-i18n="front">正面</output>
         </div>
         <div id="qStops"></div>
       </div>
       <div class="q-tools">
         <div id="qReport">
-          <div class="row"><strong>自動検査</strong><span id="qCount"></span></div>
+          <div class="row"><strong data-i18n="inspection">自動検査</strong><span id="qCount"></span></div>
           <div id="qFindings"></div>
-          <p>輪郭の分離、首の隙間、眉の重なり、目と口の動き、衣服のずれ、歩行の可否を調べます。仕上がりは再生してご確認ください。</p>
+          <p data-i18n="inspectionHint">輪郭の分離、首の隙間、眉の重なり、目と口の動き、衣服のずれ、歩行の可否を調べます。仕上がりは再生してご確認ください。</p>
         </div>
         <div id="qEdit">
-          <label for="qAction">修復方法</label>
+          <label for="qAction" data-i18n="method">修復方法</label>
           <select id="qAction"></select>
           <div id="qAdjust"></div>
           <p id="qDescription"></p>
           <div id="qPaid" hidden>
-            <label for="qPart">作り直す素材</label>
+            <label for="qPart" data-i18n="regeneratePart">作り直す素材</label>
             <select id="qPart"></select>
-            <p>選んだ素材の元画像を Google に送信します。Gemini API を1回呼び出し、検査不合格でも料金がかかります。</p>
-            <label><input type="checkbox" id="qConsent" /> 外部送信と課金を確認しました</label>
+            <p data-i18n="repairCost">選んだ素材の元画像を Google に送信します。Gemini API を1回呼び出し、検査不合格でも料金がかかります。</p>
+            <label><input type="checkbox" id="qConsent" /> <span data-i18n="consent">外部送信と課金を確認しました</span></label>
           </div>
-          <button id="qTry" class="primary">修復案を作成</button>
+          <button id="qTry" class="primary" data-i18n="tryRepair">修復案を作成</button>
           <p id="qAvailability"></p>
         </div>
         <div id="qTrial" hidden>
           <strong id="qTrialState"></strong>
           <p id="qTrialText"></p>
-          <button id="qSave" class="primary" hidden>別キャラクターとして保存</button>
-          <button id="qDiscard" hidden>修復案を破棄</button>
-          <button id="qRefresh" hidden>状態を再取得</button>
+          <button id="qSave" class="primary" hidden data-i18n="saveRepair">別キャラクターとして保存</button>
+          <button id="qDiscard" hidden data-i18n="discard">修復案を破棄</button>
+          <button id="qRefresh" hidden data-i18n="refresh">状態を再取得</button>
         </div>
       </div>
     </div>
   </dialog>
   <dialog id="transferAuth" aria-labelledby="transferTitle">
     <form method="dialog">
-      <h2 id="transferTitle">キャラクターの受け渡し</h2>
-      <label for="transferCode">生成用コード</label>
+      <h2 id="transferTitle" data-i18n="transfer">キャラクターの受け渡し</h2>
+      <label for="transferCode" data-i18n="code">生成用コード</label>
       <input id="transferCode" type="password" required autocomplete="off" />
-      <p>LAN 経由の操作にはサーバーの <code>work/generation/access-code.txt</code> のコードを入力してください。</p>
+      <p data-i18n="codeLocation">サーバーの work/generation/access-code.txt を参照してください。</p>
       <div class="row">
-        <button id="transferCancel" type="button">キャンセル</button>
-        <button value="ok">続ける</button>
+        <button id="transferCancel" type="button" data-i18n="cancel">キャンセル</button>
+        <button value="ok" data-i18n="continue">続ける</button>
       </div>
     </form>
   </dialog>
   <dialog id="creator" aria-labelledby="creatorTitle">
     <div class="row">
-      <h2 id="creatorTitle">キャラクターを作成</h2>
-      <button type="button" id="creatorClose" aria-label="閉じる">×</button>
+      <h2 id="creatorTitle" data-i18n="creator">キャラクターを作成</h2>
+      <button type="button" id="creatorClose" data-i18n-aria-label="close" aria-label="閉じる">×</button>
     </div>
     <form id="createForm">
       <div id="createFields">
         <div class="pairs">
-          <label>キャラクター名
-            <input id="newName" maxlength="48" placeholder="例　ひなた" required />
+          <label><span data-i18n="name">キャラクター名</span>
+            <input id="newName" maxlength="48" data-i18n-placeholder="exampleName" placeholder="例　ひなた" required />
           </label>
-          <label>種類
+          <label><span data-i18n="kind">種類</span>
             <select id="newPreset">
-              <option value="human">人物（全身・9:16）</option>
-              <option value="creature">生き物（全身）</option>
+              <option value="human" data-i18n="human">人物（全身・9:16）</option>
+              <option value="creature" data-i18n="creature">生き物（全身）</option>
             </select>
           </label>
         </div>
         <div id="newTurns">
-          <label><input type="checkbox" id="newPainted" />左右45°の描画用素材も生成する</label>
-          <div class="caption">人物のみ。左右の斜め顔をまとめた1枚と胴体2枚を追加生成します。対応点はサーバーで自動設定します。</div>
+          <label><input type="checkbox" id="newPainted" /><span data-i18n="newPainted">左右45°の描画用素材も生成する</span></label>
+          <div class="caption" data-i18n="newPaintedHint">人物のみ。左右の斜め顔をまとめた1枚と胴体2枚を追加生成します。対応点はサーバーで自動設定します。</div>
         </div>
-        <div id="sourceTabs" role="group" aria-label="素材の作り方">
+        <div id="sourceTabs" role="group" data-i18n-aria-label="source" aria-label="素材の作り方">
           <button type="button" id="fromImage" aria-pressed="true">
             <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m3 17 5-5 4 4 3-3 6 6"/><circle cx="15" cy="8" r="1.5"/></svg>
-            一枚絵から
+            <span data-i18n="fromImage">一枚絵から</span>
           </button>
           <button type="button" id="fromText" aria-pressed="false">
             <svg viewBox="0 0 24 24"><path d="m4 17 13-13 3 3L7 20H4zM14 7l3 3M6 3v6M3 6h6m9 8v6m-3-3h6"/></svg>
-            プロンプトから
+            <span data-i18n="fromPrompt">プロンプトから</span>
           </button>
         </div>
         <div id="imagePanel">
           <label id="dropZone">
             <input type="file" id="sourceFile" accept="image/png,image/jpeg,image/webp" />
-            <img id="sourcePreview" alt="選択した一枚絵" hidden />
+            <img id="sourcePreview" data-i18n-alt="selectedImage" alt="選択した一枚絵" hidden />
             <svg id="uploadIcon" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
-            <strong id="fileLabel">画像を選択、またはここにドロップ</strong>
-            <span>PNG・JPEG・WebP　10 MB まで</span>
+            <strong id="fileLabel" data-i18n="chooseImage">画像を選択、またはここにドロップ</strong>
+            <span data-i18n="fileTypes">PNG・JPEG・WebP　10 MB まで</span>
           </label>
-          <div class="caption">髪の先から足先まで見える、1人の正面絵がおすすめです。画像にない部分は生成時に補います。</div>
+          <div class="caption" data-i18n="imageHint">髪の先から足先まで見える、1人の正面絵がおすすめです。画像にない部分は生成時に補います。</div>
         </div>
         <div id="promptPanel" hidden>
-          <label for="newPrompt">キャラクターの説明</label>
-          <textarea id="newPrompt" maxlength="2000" rows="5" placeholder="例　栗色のショートヘアに丸い眼鏡。水色のシャツを着た、穏やかな表情の女性。柔らかな水彩画風。"></textarea>
-          <div class="caption">髪型、服、靴、表情、画風などを日本語で指定できます。</div>
+          <label for="newPrompt" data-i18n="description">キャラクターの説明</label>
+          <textarea id="newPrompt" maxlength="2000" rows="5" data-i18n-placeholder="examplePrompt" placeholder="例　栗色のショートヘアに丸い眼鏡。水色のシャツを着た、穏やかな表情の女性。柔らかな水彩画風。"></textarea>
+          <div class="caption" data-i18n="promptHint">髪型、服、靴、表情、画風などを日本語で指定できます。</div>
         </div>
       </div>
       <div id="jobPanel" role="status" hidden>
@@ -732,36 +742,37 @@
         <progress id="jobProgress"></progress>
         <div class="caption" id="jobDetail"></div>
         <canvas id="qGenerated" width="320" height="400" hidden></canvas>
-        <button type="button" id="reviewGenerated" hidden>品質確認・修復</button>
+        <button type="button" id="reviewGenerated" hidden data-i18n="review">品質確認・修復</button>
       </div>
       <div id="partPreviews" hidden>
         <div class="row">
-          <h2 id="previewTitle">抽出済みのパーツ</h2>
+          <h2 id="previewTitle" data-i18n="extracted">抽出済みのパーツ</h2>
           <span id="previewCount"></span>
         </div>
         <ul id="previewList" aria-labelledby="previewTitle" tabindex="0"></ul>
       </div>
       <div id="paidFields">
         <div id="accessField" hidden>
-          <label for="accessCode">生成用コード（別端末からの操作）</label>
-          <input id="accessCode" type="password" autocomplete="off" placeholder="サーバーに保存されたコード" />
-          <div class="caption">サーバーの work/generation/access-code.txt を参照してください。</div>
+          <label for="accessCode" data-i18n="remoteCode">生成用コード（別端末からの操作）</label>
+          <input id="accessCode" type="password" autocomplete="off" data-i18n-placeholder="codeHint" placeholder="サーバーに保存されたコード" />
+          <div class="caption" data-i18n="codeLocation">サーバーの work/generation/access-code.txt を参照してください。</div>
         </div>
         <div class="fee">
-          <strong>Gemini API を利用します</strong>
-          <p>入力と生成した画像を Google に送信します。過去の生成例は1体約2米ドルで、再試行でも料金が発生します。完成したキャラクターはこのサーバーの全員が選べます。</p>
-          <p id="turnFee" hidden>左右45°用に画像生成が3回増えます（再試行を除く）。再開時は保存済みの素材を再利用します。</p>
-          <label><input id="paidConsent" type="checkbox" required />外部送信と課金を確認しました</label>
+          <strong data-i18n="usesGemini">Gemini API を利用します</strong>
+          <p data-i18n="cost">入力と生成した画像を Google に送信します。過去の生成例は1体約2米ドルで、再試行でも料金が発生します。完成したキャラクターはこのサーバーの全員が選べます。</p>
+          <p id="turnFee" hidden data-i18n="turnFee">左右45°用に画像生成が3回増えます（再試行を除く）。再開時は保存済みの素材を再利用します。</p>
+          <label><input id="paidConsent" type="checkbox" required /><span data-i18n="consent">外部送信と課金を確認しました</span></label>
         </div>
       </div>
       <div id="createError" role="alert" hidden></div>
       <div class="row" id="createButtons">
-        <button type="button" id="createAnother" hidden>別の素材で作成</button>
-        <button type="submit" class="primary" id="startGeneration" disabled>生成を開始</button>
-        <button type="button" class="primary" id="viewGenerated" hidden>キャラクターを表示</button>
+        <button type="button" id="createAnother" hidden data-i18n="createAnother">別の素材で作成</button>
+        <button type="submit" class="primary" id="startGeneration" disabled data-i18n="start">生成を開始</button>
+        <button type="button" class="primary" id="viewGenerated" hidden data-i18n="show">キャラクターを表示</button>
       </div>
     </form>
   </dialog>
+  <script src="/i18n.js"></script>
   <script src="/player.js"></script>
   <script src="/panes.js"></script>
   <script>
@@ -794,9 +805,9 @@
       $(parent).append(label);
     }
     for (const [name, text] of Object.entries({
-      autoBlink: "まばたき",
-      breath: "呼吸",
-      sway: "揺れ",
+      autoBlink: t("blink"),
+      breath: t("breath"),
+      sway: t("sway"),
     })) {
       check("motion", name, text, true, (v) => {
         motion[name] = v;
@@ -807,7 +818,7 @@
       const format = $("format");
       if (format.value === "i420" && targets.some(p => !p.player.enableRaw())) {
         format.options[1].disabled = true;
-        format.options[1].textContent = "I420 RAW（WebGL が必要）";
+        format.options[1].textContent = t("needsWebGL");
         format.value = "jpeg";
         targets = panes;
       }
@@ -840,7 +851,7 @@
       $("size").add(new Option(w + " × " + (w * 4) / 3, w, false, w === 648));
     for (const n of [0, 0.1, 0.25, 0.5])
       $("maxError").add(
-        new Option(n ? n + " px" : "オフ", n, false, n === 0.25),
+        new Option(n ? n + " px" : t("off"), n, false, n === 0.25),
       );
     for (const id of ["format", "size", "fps", "threads", "maxError"])
       $(id).onchange = () => configure();
@@ -867,7 +878,7 @@
     buttons(
       "modes",
       ["pointer", "demo", "manual"],
-      { pointer: "追従", demo: "デモ", manual: "手動" },
+      { pointer: t("pointer"), demo: t("demo"), manual: t("manual") },
       mode,
       (value) => {
         mode = value;
@@ -877,8 +888,9 @@
     function clear(obj) {
       for (const key of Object.keys(obj)) delete obj[key];
     }
-    const earNames = { earL: "画面左の耳", earR: "画面右の耳" };
-    const yawNames = { headYaw: "顔", bodyYaw: "体" };
+    const earNames = { earL: "earL", earR: "earR" };
+    const yawNames = { headYaw: "face", bodyYaw: "body" };
+    const legNames = { legL: "legL", kneeL: "kneeL", legR: "legR", kneeR: "kneeR" };
     for (const button of $("yawPresets").children) {
       button.onclick = () => {
         for (const input of $("yawParams").querySelectorAll("input")) {
@@ -887,10 +899,6 @@
         }
       };
     }
-    const legNames = {
-      legL: "画面左・前後", kneeL: "画面左・膝",
-      legR: "画面右・前後", kneeR: "画面右・膝",
-    };
     let gait = "stop";
     function showGait(action) {
       gait = action;
@@ -910,7 +918,7 @@
       $("softness").value = value;
       $("standard").setAttribute("aria-pressed", value === 0);
       $("soft").setAttribute("aria-pressed", value === 100);
-      $("softness").setAttribute("aria-valuetext", "しなやかさ " + value + "%");
+      $("softness").setAttribute("aria-valuetext", t("softValue", value));
       send("walk", { softness: value / 100 });
     }
     $("standard").onclick = () => styleWalk(0);
@@ -923,7 +931,7 @@
       send("walk", { speed });
     };
     buttons("gait", ["stop", "walk", "forward"],
-      { stop: "停止", walk: "その場歩行", forward: "前進（6歩）" },
+      { stop: t("stop"), walk: t("walk"), forward: t("forward") },
       gait, (action) => {
         showGait(action);
         send("walk", { action, ...walkOptions() });
@@ -953,7 +961,8 @@
       };
       display();
       input.id = "param-" + id;
-      label.append(yaw ?? legNames[id] ?? earNames[id] ?? id, input, output);
+      const key = yaw ?? legNames[id] ?? earNames[id];
+      label.append(key ? t(key) : id, input, output);
       $(yaw ? "yawParams" : legNames[id] ? "legParams" : earNames[id] ? "earParams" : "manual").append(label);
     }
     function paintedViews() {
@@ -962,8 +971,8 @@
       $("painted").disabled = !supported;
       $("painted").checked = supported && view.painted !== false;
       $("paintedHint").textContent = supported
-        ? "対応キャラクターに反映されます。オフにすると顔の向きは左右最大21°になります。"
-        : "このキャラクターには左右45°の素材がありません。顔の向きは左右最大21°です。";
+        ? t("paintedHint")
+        : t("noPainted");
     }
     function controls() {
       const live = panes.map(p => p.info).filter(Boolean);
@@ -978,7 +987,7 @@
         earPoses: live.find(m => m.earPoses)?.earPoses,
       };
       $("legs").hidden = !(m.canWalk || m.canWalkInPlace);
-      $("walkTitle").textContent = m.canWalk ? "歩行デモと脚の操作" : "歩行デモ（上半身）";
+      $("walkTitle").textContent = m.canWalk ? t("walkLegs") : t("walkUpper");
       $("gait").classList.toggle("portrait", !m.canWalk);
       $("gait").querySelector('[data-key="forward"]').hidden = !m.canWalk;
       $("home").hidden = !m.canWalk;
@@ -1004,7 +1013,7 @@
         }
       };
       buttons("framing", ["full", "portrait", "face"],
-        { full: "全身", portrait: "ポートレイト", face: "顔" },
+        { full: t("full"), portrait: t("portrait"), face: t("face") },
         view.preset, (preset) => {
           view = { preset, painted: view.painted !== false };
           send("view", view);
@@ -1045,13 +1054,13 @@
           "expressions",
           m.expressions,
           {
-            neutral: "通常",
-            smile: "笑顔",
-            surprised: "驚き",
-            angry: "怒り",
-            sad: "悲しみ",
-            sleepy: "眠気",
-            wink: "ウィンク",
+            neutral: t("neutral"),
+            smile: t("smile"),
+            surprised: t("surprised"),
+            angry: t("angry"),
+            sad: t("sad"),
+            sleepy: t("sleepy"),
+            wink: t("wink"),
           },
           expression,
           (id) => {
@@ -1067,7 +1076,7 @@
         buttons(
           "mouths",
           m.mouthShapes,
-          { rest: "閉", a: "あ", i: "い", u: "う", e: "え", o: "お" },
+          { rest: t("rest"), a: t("vowelA"), i: t("vowelI"), u: t("vowelU"), e: t("vowelE"), o: t("vowelO") },
           mouth,
           (id) => {
             for (const k of Object.keys(manual))
@@ -1115,8 +1124,8 @@
       }
       $("status").className = online ? "live" : "";
       $("status").textContent = panes.length === 1
-        ? (online ? "配信中" : "接続中")
-        : online + " / " + panes.length + " 配信中";
+        ? (online ? t("live") : t("connecting"))
+        : t("onlineCount", online, panes.length);
       $("addTile").disabled = !characters.length;
       $("sharedNote").hidden = panes.length === 1;
       $("tiles").classList.toggle("multi", panes.length > 1);
@@ -1130,14 +1139,14 @@
       fill($("character"), active.id);
       for (const pane of panes) {
         fill(pane.select, pane.id);
-        pane.remove.setAttribute("aria-label", pane.select.selectedOptions[0]?.text + " の表示を削除");
+        pane.remove.setAttribute("aria-label", t("removeName", pane.select.selectedOptions[0]?.text));
       }
     }
 
     function showMetrics() {
       const values = active.player.values;
       const name = active.select.selectedOptions[0]?.text;
-      $("statsName").textContent = name ? name + " の配信情報" : "配信情報";
+      $("statsName").textContent = name ? t("statisticsName", name) : t("statistics");
       if (!values) {
         for (const item of $("metrics").querySelectorAll("strong")) item.textContent = "—";
         return;
@@ -1145,7 +1154,7 @@
       $("metrics").replaceChildren();
       for (const [key, val] of Object.entries(values)) {
         const box = document.createElement("span"), b = document.createElement("strong");
-        box.textContent = key;
+        box.textContent = t(key);
         b.textContent = val;
         box.append(b);
         $("metrics").append(box);
@@ -1223,6 +1232,22 @@
     }
     $("addTile").onclick = addPane;
     new ResizeObserver(layout).observe($("tiles"));
+    window.addEventListener("shigusa:language", () => {
+      for (const button of document.querySelectorAll("#modes button, #gait button"))
+        button.textContent = t(button.dataset.key);
+      for (const key of Object.keys(motion))
+        $(key).nextSibling.textContent = t(key === "autoBlink" ? "blink" : key);
+      $("maxError").options[0].textContent = t("off");
+      $("softness").setAttribute("aria-valuetext", t("softValue", $("softness").value));
+      if ($("format").options[1].disabled) $("format").options[1].textContent = t("needsWebGL");
+      $("transferStatus").hidden = true;
+      updateStatus();
+      if (characters.length) updateCharacters(characters);
+      paintedViews();
+      controls();
+      showMetrics();
+      layout();
+    });
     addPane();
   </script>
   <script src="/quality.js"></script>

@@ -13,7 +13,7 @@
 
   async function headersForTransfer() {
     const config = await fetch("/api/generation", { cache: "no-store" });
-    if (!config.ok) throw Error("サーバーの設定を確認できません。");
+    if (!config.ok) throw Error(t("configFailed"));
     if (!(await config.json()).needCode) return {};
     code.value = "";
     auth.returnValue = "";
@@ -27,21 +27,21 @@
 
   async function transfer(file) {
     const option = select.selectedOptions[0];
-    if (!active.ready || !option) return notify("サーバーへの接続を待ってください。", true);
+    if (!active.ready || !option) return notify(t("waitConnection"), true);
     if (file && file.size > 64 * 1024 * 1024)
-      return notify("ZIPは64 MB以内にしてください。", true);
+      return notify(t("zipSize"), true);
     download.disabled = upload.disabled = true;
     notify("");
     try {
       const headers = await headersForTransfer();
       if (!headers) return;
       const api = "/api/characters";
-      notify(file ? "キャラクターを登録中…" : "ZIPを準備中…");
+      notify(file ? t("registering") : t("preparingZip"));
       const response = file
         ? await fetch(api, { method: "POST", headers: { ...headers, "Content-Type": "application/zip" }, body: file })
         : await fetch(api + "/" + encodeURIComponent(option.value), { headers, cache: "no-store" });
       if (!response.ok) {
-        notify(await response.text(), true);
+        notify(apiMessage(await response.text()), true);
         return;
       }
       if (file) {
@@ -51,17 +51,17 @@
           select.add(new Option(name, id));
         select.value = id;
         select.dispatchEvent(new Event("change"));
-        notify(name + " を追加しました。");
+        notify(t("added", name));
       } else {
         const a = document.createElement("a");
         a.href = URL.createObjectURL(await response.blob());
         a.download = option.text.replace(/[\\/:*?"<>|]/g, "_") + ".zip";
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-        notify(a.download + " のダウンロードを開始しました。");
+        notify(t("downloading", a.download));
       }
     } catch {
-      notify("転送を完了できませんでした。サーバーとの接続を確認してください。", true);
+      notify(t("transferFailed"), true);
     } finally {
       download.disabled = upload.disabled = false;
     }

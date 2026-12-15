@@ -58,8 +58,8 @@ def sync_version(version, *, write=False, root=ROOT):
             )
         if old != new:
             changes[path] = new
-    for name in ("sdk/typescript/README.md", "docs/sdk.html"):
-        path = root / name
+    guides = [root / "sdk/typescript/README.md", root / "docs/sdk.html"]
+    for path in [*guides, *sorted(root.glob("docs/i18n/*/sdk.md"))]:
         old = path.read_text(encoding="utf-8")
         new = re.sub(rf"(?<=shigusa-client-){VERSION}(?=\.tgz)", version, old)
         new = re.sub(rf'(?<=<div class="version">v){VERSION}(?=</div>)', version, new)
