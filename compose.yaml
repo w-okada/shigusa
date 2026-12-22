@@ -1,0 +1,15 @@
+services:
+  shigusa:
+    init: true
+    build:
+      context: .
+      target: server
+    ports:
+      - "127.0.0.1:${SHIGUSA_PORT:-8090}:8090"
+    volumes:
+      - assets:/app/assets
+      - work:/app/work
+
+volumes:
+  assets:
+  work:

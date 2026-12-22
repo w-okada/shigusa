@@ -75,6 +75,8 @@ O [Lançamentos do GitHub](https://github.com/w-okada/shigusa/releases) também 
 
 ## Iniciar o servidor
 
+Para usar o [Docker](../../docker.md), execute `docker compose up --build` na raiz do repositório e abra o endereço da etapa 3.
+
 1. Extraia o arquivo ( `.zip` em Windows , `.tar.gz` em Mac e Linux ). Encontre a pasta que contém `assets` e `shigusa` (`shigusa.exe` em Windows).
 2. Abra um terminal nesse local e execute um dos seguintes comandos.
 3. Mantenha o terminal aberto. Visite o [http://127.0.0.1:8090/](http://127.0.0.1:8090/) no seu navegador. Você deve ver 「いと」 .

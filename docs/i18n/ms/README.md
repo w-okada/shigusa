@@ -75,6 +75,8 @@ Anda boleh semak jenis Mac anda dengan memilih "Tentang Mac Ini" dari menu Apple
 
 ## Mulakan pelayan
 
+Untuk menggunakan [Docker](../../docker.md), jalankan `docker compose up --build` dalam direktori akar repositori dan buka alamat dalam langkah 3.
+
 1. Ekstrak arkib (`.zip` pada Windows, `.tar.gz` pada Mac dan Linux). Cari folder yang mengandungi `assets` dan `shigusa` (`shigusa.exe` pada Windows).
 2. Buka terminal di lokasi itu dan jalankan salah satu arahan berikut.
 3. Biarkan terminal terbuka. Lawati [http://127.0.0.1:8090/](http://127.0.0.1:8090/) dalam pelayar anda. Anda harus melihat 「いと」.

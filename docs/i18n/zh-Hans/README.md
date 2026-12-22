@@ -75,6 +75,8 @@ flowchart LR
 
 ## 启动服务器
 
+使用 [Docker](../../docker.md) 时，在仓库根目录运行 `docker compose up --build`，然后打开第 3 步中的网址。
+
 1. 解压缩存档(Windows 上的 `.zip`,Mac 和 Linux 上的 `.tar.gz` ) 。 找到包含`assets`和`shigusa`(Windows上的`shigusa.exe`)的文件夹。
 2. 在该位置打开终端,并运行以下命令之一。
 3. 保持终端打开。 在您的浏览器中访问[http://127.0.0.1:8090/](http://127.0.0.1:8090/)。 你应该看到「いと」 。

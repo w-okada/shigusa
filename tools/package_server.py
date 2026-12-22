@@ -16,11 +16,19 @@ def copy_characters(root, directory, characters):
     files = subprocess.check_output(
         ["git", "ls-files", "-z", "--", "server/assets"], cwd=root
     )
-    tracked = set(files.decode().split("\0"))
+    copy_character_files(root, directory, characters, set(files.decode().split("\0")))
+
+
+def copy_character_files(root, directory, characters, tracked=None):
+    """Select only manifest assets, including in Docker contexts without .git."""
 
     def copy(rel):
         src = root / rel
-        if rel.as_posix() not in tracked or not src.is_file() or src.is_symlink():
+        if (
+            (tracked is not None and rel.as_posix() not in tracked)
+            or not src.is_file()
+            or src.is_symlink()
+        ):
             raise ValueError(f"Missing or untracked character file: {rel}")
         target = directory / rel.relative_to("server")
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -41,7 +49,7 @@ def copy_characters(root, directory, characters):
             keyed = manifest["portraitRig"] == "keyed-v1"
             if keyed:
                 copy(base / "parts" / "turn_head.png")
-            for layer in (("torso",) if keyed else ("face", "torso")):
+            for layer in ("torso",) if keyed else ("face", "torso"):
                 for side in ("left", "right"):
                     copy(base / "parts" / f"turn_{layer}_{side}.png")
         if not manifest.get("parts"):
@@ -82,7 +90,12 @@ def copy_guides(directory):
                     target.removeprefix("server/"), name.parent.as_posix()
                 )
             elif target.split("#")[0].endswith(
-                ("development.md", "/sdk.md", "sdk/typescript/README.md")
+                (
+                    "development.md",
+                    "/sdk.md",
+                    "sdk/typescript/README.md",
+                    "docs/docker.md",
+                )
             ):
                 href = repo + target
             return f"]({href})"

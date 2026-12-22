@@ -75,6 +75,8 @@ You can check your Mac type by selecting "About This Mac" from the Apple menu on
 
 ## Start the server
 
+To run with [Docker](docs/docker.md), use `docker compose up --build` from the repository root and open the viewer in step 3.
+
 1. Extract the archive (`.zip` on Windows, `.tar.gz` on Mac and Linux). Find the folder containing both `assets` and `shigusa` (`shigusa.exe` on Windows).
 2. Open a terminal in that location and run one of the following commands.
 3. Keep the terminal open. Visit [http://127.0.0.1:8090/](http://127.0.0.1:8090/) in your browser. You should see 「いと」.

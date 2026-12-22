@@ -1,0 +1,22 @@
+# Only send build inputs. Exclude local jobs, credentials and tool caches.
+**
+!Cargo.toml
+!Cargo.lock
+!release.json
+!core/Cargo.toml
+!core/src/**
+!wasm/Cargo.toml
+!wasm/src/**
+!server/Cargo.toml
+!server/src/**
+!server/static/**
+!server/assets/generated-*/avatar.json
+!server/assets/generated-*/preview.png
+!server/assets/generated-*/parts/*.png
+!tools/release.py
+!tools/package_server.py
+!tools/shigusa-gen/pyproject.toml
+!tools/shigusa-gen/uv.lock
+!tools/shigusa-gen/shigusa_gen/*.py
+!tools/shigusa-gen/shigusa_gen/prompts.json
+**/.env*

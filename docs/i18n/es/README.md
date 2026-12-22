@@ -75,6 +75,8 @@ Puedes verificar tu tipo de Mac seleccionando "Acerca de este Mac" en el menú A
 
 ## Iniciar el servidor
 
+Para usar [Docker](../../docker.md), ejecuta `docker compose up --build` en la raíz del repositorio y abre la dirección del paso 3.
+
 1. Extraiga el archivo (`.zip` en Windows, `.tar.gz` en Mac y Linux). Busque la carpeta que contiene tanto `assets` como `shigusa` (`shigusa.exe` en Windows).
 2. Abra una terminal en esa ubicación y ejecute uno de los siguientes comandos.
 3. Mantenga la terminal abierta. Visite [http://127.0.0.1:8090/](http://127.0.0.1:8090/) en su navegador. Debería ver 「いと」.

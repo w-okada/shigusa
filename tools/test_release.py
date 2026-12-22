@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from package_server import copy_characters, copy_guides
+from package_server import copy_character_files, copy_characters, copy_guides
 from release import FIELDS, ROOT, load_release, stage_assets, sync_version
 
 
@@ -80,7 +80,9 @@ class ReleaseTest(unittest.TestCase):
             f"{hashlib.sha256((self.out / name).read_bytes()).hexdigest()}  {name}"
             for name in names
         }
-        self.assertEqual(set((self.out / "SHA256SUMS").read_text().splitlines()), expected)
+        self.assertEqual(
+            set((self.out / "SHA256SUMS").read_text().splitlines()), expected
+        )
 
     def test_standalone_guide_links(self):
         self.out.mkdir()
@@ -90,6 +92,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertIn("](docs/guide.md)", readme)
         self.assertTrue((self.out / "docs/viewer.png").is_file())
         self.assertNotIn("](docs/development.md", readme)
+        self.assertIn("/blob/master/docs/docker.md)", readme)
         self.assertNotIn("](development.md", guide)
         for key in load_release()["characters"]:
             self.assertIn(f"](../assets/{key}/preview.png)", guide)
@@ -102,8 +105,23 @@ class ReleaseTest(unittest.TestCase):
             self.assertIn("](../../viewer.png)", readme)
             self.assertNotIn("](development.md", guide)
             self.assertNotIn("](sdk.md", readme)
+            self.assertIn("/blob/master/docs/docker.md", readme)
             for key in load_release()["characters"]:
                 self.assertIn(f"](../../../assets/{key}/preview.png)", guide)
+
+    def test_docker_assets_without_git(self):
+        source = self.root / "server/assets"
+        for name in ("bundled", "local"):
+            base = source / name
+            (base / "parts").mkdir(parents=True)
+            (base / "avatar.json").write_text('{"parts":[{"image":"parts/head.png"}]}')
+            for file in ("preview.png", "parts/head.png", "parts/old.png"):
+                (base / file).touch()
+        copy_character_files(self.root, self.out, ["bundled"])
+        assets = self.out / "assets"
+        self.assertTrue((assets / "bundled/parts/head.png").is_file())
+        self.assertFalse((assets / "bundled/parts/old.png").exists())
+        self.assertFalse((assets / "local").exists())
 
     def test_only_requested_and_referenced_files_are_bundled(self):
         def git(*args):
@@ -137,7 +155,11 @@ class ReleaseTest(unittest.TestCase):
         (layers / "avatar.json").write_text(
             '{"portraitRig":"layers-v1","parts":[{"image":"parts/head.png"}]}'
         )
-        files = {f"turn_{key}_{side}.png" for key in ("face", "torso") for side in ("left", "right")}
+        files = {
+            f"turn_{key}_{side}.png"
+            for key in ("face", "torso")
+            for side in ("left", "right")
+        }
         for name in files:
             (layers / "parts" / name).touch()
         keyed = self.root / "server/assets/d"
@@ -160,10 +182,17 @@ class ReleaseTest(unittest.TestCase):
                 for key in ("a", "b", "c", "d")
                 for name in ("avatar.json", "preview.png", "parts/head.png")
             }
-            | {f"assets/{k}/parts/turn_{side}.png" for k in ("a", "b") for side in ("left", "right")}
+            | {
+                f"assets/{k}/parts/turn_{side}.png"
+                for k in ("a", "b")
+                for side in ("left", "right")
+            }
             | {f"assets/c/parts/{name}" for name in files}
             | {f"assets/d/parts/{name}" for name in head_files}
-            | {"assets/b/parts/turn_full_left.png", "assets/b/parts/turn_full_right.png"},
+            | {
+                "assets/b/parts/turn_full_left.png",
+                "assets/b/parts/turn_full_right.png",
+            },
         )
         git("rm", "-q", "--cached", "server/assets/b/parts/head.png")
         with self.assertRaisesRegex(ValueError, "head.png"):

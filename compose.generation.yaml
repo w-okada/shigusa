@@ -1,0 +1,7 @@
+services:
+  shigusa:
+    build:
+      target: generation
+    environment:
+      - GEMINI_API_KEY
+      - GOOGLE_API_KEY
