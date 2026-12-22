@@ -503,3 +503,58 @@ fn keyed_cat_ears_remain_independent_at_every_turn() {
         }
     }
 }
+
+#[test]
+fn keyed_motion_with_reused_layers_matches_fresh_scalar_pixels() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("assets/generated-7c8503dc9f0c833af4ead0ddbd481cfe");
+    let cast = [load(&dir).unwrap()];
+    let mut s = Session::new(&cast[0]);
+    s.animator.mode = Mode::Manual;
+    s.animator.auto_blink = false;
+    s.animator.breath = false;
+    s.animator.sway = false;
+    s.settings.width = 324;
+    s.settings.height = 432;
+    // Hold the body while the head turns, then return to earlier angles.
+    // Scrolling to the feet needs texture rows that the portrait skipped.
+    for (i, (preset, head, body)) in [
+        (ViewPreset::Portrait, 0.5, 0.3),
+        (ViewPreset::Portrait, -0.2, 0.3),
+        (ViewPreset::Full, -0.6, 0.3),
+        (ViewPreset::Face, 0.9, -0.3),
+        (ViewPreset::Portrait, 0.4, 1.),
+        (ViewPreset::Full, 0.4, -0.3),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        s.settings.view.preset = Some(preset);
+        s.settings.threads = 1 + i % 3;
+        let mut p = DEFAULT;
+        p[HEAD_YAW] = head;
+        p[BODY_YAW] = body;
+        p[BODY_ROLL] = 0.2;
+        for (id, value) in [
+            (HEAD_ROLL, 0.),
+            (MOUTH_OPEN, 0.8),
+            (BROW_RAISE_L, 0.7),
+            (BLINK, 0.6),
+            (MOUTH_OPEN, 0.),
+            (GAZE_X, -0.5),
+        ] {
+            p[id] = value;
+            s.animator.manual = p;
+            let poses = s.step(&cast, 0.);
+            let mut reference = s.settings;
+            reference.simd = false;
+            reference.cull = false;
+            reference.threads = 1;
+            let expected = raster::render_animated(&cast[0], &p, &poses, &s.visible, reference);
+            assert!(
+                s.render(&cast, &poses) == expected,
+                "{preset:?} {head} {body} {id}={value}"
+            );
+        }
+    }
+}

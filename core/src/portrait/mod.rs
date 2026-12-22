@@ -11,6 +11,8 @@ mod coverage;
 mod expression;
 mod full;
 pub(crate) mod keyed;
+#[cfg(target_arch = "x86_64")]
+mod keyed_avx;
 mod legs;
 mod motion;
 mod neck;
@@ -479,10 +481,14 @@ impl Segment {
     }
 }
 
-// Retain only the last unanimated layer per session. Avatars can be reloaded
+// Retain only the last unanimated layers per session. Avatars can be reloaded
 // under the same name, so identify the actual paint set by its front texture.
 #[derive(Default)]
-pub(crate) struct Cache(Mutex<Layer>);
+pub(crate) struct Cache {
+    layer: Mutex<Layer>,
+    live: Mutex<keyed::Live>,
+    pub(crate) turns: crate::raster::Turns,
+}
 
 #[derive(Default)]
 struct Layer {
@@ -748,7 +754,8 @@ impl Portrait {
             + sway.abs()
             + arms[0].abs().max(arms[1].abs()) * 36.;
         // Include a guard band for motion and sampling when the camera is panned.
-        let pad = (travel * scale).ceil().min(256.) as usize + 2;
+        // Round it up so that breathing alone keeps the cached layer valid.
+        let pad = ((travel * scale).ceil().min(256.) as usize + 2).next_multiple_of(16);
         let w = width + 2 * pad;
         let h = height + 2 * pad;
         let origin = P(
@@ -773,7 +780,7 @@ impl Portrait {
         let mut local = Layer::default();
         let mut cached = cache
             .filter(|_| view.body.is_none())
-            .map(|cache| cache.0.lock().unwrap());
+            .map(|cache| cache.layer.lock().unwrap());
         let keep = cached.is_some();
         let layer = cached.as_deref_mut().unwrap_or(&mut local);
         let front = Arc::downgrade(&self.turns[0].front);

@@ -8,14 +8,14 @@ use std::arch::x86_64::{_mm256_set1_epi32 as int, _mm256_set1_ps as f};
 
 #[inline]
 #[target_feature(enable = "avx2")]
-fn lerp(a: __m256, b: __m256, t: __m256) -> __m256 {
+pub(super) fn lerp(a: __m256, b: __m256, t: __m256) -> __m256 {
     _mm256_add_ps(a, _mm256_mul_ps(_mm256_sub_ps(b, a), t))
 }
 
 // For nonnegative values, match f32::round even just below 0.5.
 #[inline]
 #[target_feature(enable = "avx2")]
-fn round(x: __m256) -> __m256i {
+pub(super) fn round(x: __m256) -> __m256i {
     let whole = _mm256_cvttps_epi32(x);
     let rem = _mm256_sub_ps(x, _mm256_cvtepi32_ps(whole));
     _mm256_sub_epi32(
@@ -147,7 +147,7 @@ impl Quad {
 
 #[inline]
 #[target_feature(enable = "avx2")]
-fn smooth(x: __m256) -> __m256 {
+pub(super) fn smooth(x: __m256) -> __m256 {
     let t = _mm256_max_ps(f(0.), _mm256_min_ps(f(1.), x));
     mul(mul(t, t), sub(f(3.), mul(f(2.), t)))
 }

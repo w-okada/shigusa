@@ -49,6 +49,11 @@ enum Command {
         #[arg(long)]
         width: Option<usize>,
         #[arg(long)]
+        height: Option<usize>,
+        /// Use the framing of a stream instead of the whole canvas.
+        #[arg(long, value_parser = ["full", "portrait", "face"])]
+        preset: Option<String>,
+        #[arg(long)]
         threads: Option<usize>,
         #[arg(long)]
         fps: Option<usize>,
@@ -135,22 +140,21 @@ fn bench(
 ) -> Result<()> {
     let mut encoder = Encoder::new()?;
     let mut bytes = 0u64;
-    let mut m = Animator::default();
-    m.mode = Mode::Demo;
-    m.auto_blink = false;
+    // Reuse textures between frames in the same way as a stream.
+    let mut session = Session::new(a);
+    session.settings = s;
+    session.settings.view.painted &= a.has_portrait_rig();
+    session.animator.mode = Mode::Demo;
+    session.animator.auto_blink = false;
+    let cast = std::slice::from_ref(a);
     let mut sums = [0.; 3];
     let mut deadline = Instant::now();
     for _ in 0..frames {
         let start = Instant::now();
         let timestamp_us = monotonic_us()?;
-        let values = m.step(1. / 30.);
-        let poses = if a.has_portrait_rig() {
-            deform(a, &values)
-        } else {
-            deform_classic(a, &values)
-        };
+        let poses = session.step(cast, 1. / 30.);
         let t1 = Instant::now();
-        let rgba = render_animated(a, &values, &poses, &[], s);
+        let rgba = session.render(cast, &poses);
         let t2 = Instant::now();
         bytes += encoder
             .encode(&rgba, s.width, s.height, format, quality, timestamp_us)?
@@ -265,6 +269,8 @@ fn main() -> Result<()> {
             character,
             frames,
             width,
+            height,
+            preset,
             threads,
             fps,
             spin,
@@ -277,6 +283,13 @@ fn main() -> Result<()> {
                 "frames and fps must be positive"
             );
             let a = select(&cast, character)?;
+            let view = match preset {
+                Some(name) => View {
+                    preset: Some(serde_json::from_value(name.into())?),
+                    ..View::default()
+                },
+                None => View::for_avatar(a),
+            };
             println!("size threads error fps deformMs rasterMs encodeMs totalMs bytesPerFrame");
             let widths = width.map_or(vec![432, 648, 864, 1296], |w| vec![size(w)]);
             let counts = threads.map_or(vec![1, 2, 4, 8], |t| vec![t.clamp(1, 32)]);
@@ -284,12 +297,12 @@ fn main() -> Result<()> {
                 for &threads in &counts {
                     let settings = Settings {
                         width,
-                        height: height_for(a, width),
+                        height: height.map_or_else(|| height_for(a, width), size),
                         threads,
                         simd: !no_simd,
                         cull: !no_cull,
                         error: max_error.clamp(0., 4.),
-                        view: View::for_avatar(a),
+                        view,
                         ..Settings::default()
                     };
                     bench(a, settings, frames, fps, spin, format, jpeg_quality)?;

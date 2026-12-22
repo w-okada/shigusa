@@ -10,10 +10,15 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use serde::Deserialize;
+use std::{
+    ops::Range,
+    sync::{Arc, Mutex, Weak},
+};
 
-const W: usize = 768;
-const H: usize = 920;
-const AXIS: f32 = 386.;
+pub(super) const W: usize = 768;
+pub(super) const H: usize = 920;
+pub(super) const SHEET: (usize, usize) = (1536, 1024);
+pub(super) const AXIS: f32 = 386.;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -84,15 +89,16 @@ pub(crate) struct Head {
     mesh: [Mesh; 2],
     body: Vec<bool>,
     head: usize,
-    front: Vec<u32>,
-    sheet: Vec<u32>,
+    front: Arc<Vec<u32>>,
+    rest: Vec<Pose>,
+    pub(super) sheet: Vec<u32>,
     sheet_scale: f32,
-    far_delay: f32,
+    pub(super) far_delay: f32,
     pub(crate) crown_inset: f64,
     eye_radii: [f32; 2],
-    eye_x: [f32; 2],
-    eye_y: f32,
-    mouth_y: f32,
+    pub(super) eye_x: [f32; 2],
+    pub(super) eye_y: f32,
+    pub(super) mouth_y: f32,
     eye_bounds: [[[f32; 4]; 2]; 2],
 }
 
@@ -106,24 +112,100 @@ fn reference() -> Settings {
     }
 }
 
-fn front(a: &Avatar, body: &[bool], params: &Params) -> Vec<u32> {
+/// Keep only the parameters that affect the frontal face.
+fn face_params(params: &Params) -> Params {
     let mut p = DEFAULT;
     p[EYE_OPEN_L..=MOUTH_SMILE].copy_from_slice(&params[EYE_OPEN_L..=MOUTH_SMILE]);
     p[BLINK] = params[BLINK];
-    let mask: Vec<_> = a
-        .parts
-        .iter()
-        .zip(body)
-        .map(|(part, &body)| part.visible && !body)
-        .collect();
+    p
+}
+
+fn face_poses(a: &Avatar, p: &Params) -> Vec<Pose> {
     // Jaw displacement is already in the attachment surface.
-    let mut poses = deform(a, &p);
+    let mut poses = deform(a, p);
     for (part, pose) in a.parts.iter().zip(&mut poses) {
         if part.role == Role::Head {
             pose.vertices.clone_from(&part.grid);
         }
     }
-    raster::render(a, &poses, &mask, reference())
+    poses
+}
+
+fn face_parts(a: &Avatar, body: &[bool]) -> Vec<bool> {
+    a.parts
+        .iter()
+        .zip(body)
+        .map(|(part, &body)| part.visible && !body)
+        .collect()
+}
+
+/// The frontal face with its current expression, kept between frames.
+/// Rows outside the range are always identical to the resting face.
+pub(crate) struct Live {
+    front: Weak<Vec<u32>>,
+    params: Params,
+    pixels: Vec<u32>,
+    rows: Range<usize>,
+}
+impl Default for Live {
+    fn default() -> Self {
+        Self {
+            front: Weak::new(),
+            params: DEFAULT,
+            pixels: Vec::new(),
+            rows: 0..0,
+        }
+    }
+}
+impl Live {
+    fn update(&mut self, head: &Head, a: &Avatar, params: &Params) {
+        let p = face_params(params);
+        let front = Arc::downgrade(&head.front);
+        if !self.front.ptr_eq(&front) {
+            self.pixels.clone_from(&head.front);
+            self.rows = 0..0;
+            self.front = front;
+        } else if self.params == p {
+            return;
+        }
+        let old = self.rows.start * W..self.rows.end * W;
+        self.pixels[old.clone()].copy_from_slice(&head.front[old]);
+        let poses = face_poses(a, &p);
+        let mask = face_parts(a, &head.body);
+        self.rows = changed_rows(a, &head.rest, &poses, &mask);
+        self.params = p;
+        if self.rows.is_empty() {
+            return;
+        }
+        let rows = &mut self.pixels[self.rows.start * W..self.rows.end * W];
+        rows.fill(0);
+        let first = self.rows.start;
+        raster::draw_rows(a, &poses, &mask, reference(), (first, rows), None, None);
+    }
+}
+
+// A clipped part can change only where it or its mask has moved. Its own
+// bounds or those of the mask, which is also in the list, cover the change.
+fn changed_rows(a: &Avatar, before: &[Pose], after: &[Pose], visible: &[bool]) -> Range<usize> {
+    let (scale, _, ty) = reference().view.projection(a, W as f64, H as f64);
+    let (mut top, mut bottom) = (f64::INFINITY, f64::NEG_INFINITY);
+    for ((b, a), _) in before
+        .iter()
+        .zip(after)
+        .zip(visible)
+        .filter(|&((b, a), &shown)| shown && (b.opacity != a.opacity || b.vertices != a.vertices))
+    {
+        for [_, y] in b.vertices.iter().chain(&a.vertices) {
+            top = top.min(y * scale + ty);
+            bottom = bottom.max(y * scale + ty);
+        }
+    }
+    if top >= bottom {
+        return 0..0;
+    }
+    // Allow for rounding of the projected vertices to f32.
+    let row = |y: f64| y.clamp(0., H as f64) as usize;
+    row(top.floor() - 1.)..row(bottom.ceil() + 1.)
 }
 
 impl Head {
@@ -150,7 +232,7 @@ impl Head {
             );
         }
         let mesh = [Mesh::new(&c, 0)?, Mesh::new(&c, 1)?];
-        let image = Image::read(bytes, (1536, 1024))?;
+        let image = Image::read(bytes, (SHEET.0 as u32, SHEET.1 as u32))?;
         let mut sheet: Vec<_> = image
             .data
             .chunks_exact(4)
@@ -203,10 +285,13 @@ impl Head {
                         ))
             })
             .collect();
+        let rest = face_poses(a, &DEFAULT);
+        let front = raster::render(a, &rest, &face_parts(a, &body), reference());
         Ok(Self {
             mesh,
             head: a.parts.iter().position(|p| p.role == Role::Head).unwrap(),
-            front: front(a, &body, &DEFAULT),
+            front: Arc::new(front),
+            rest,
             body,
             sheet,
             sheet_scale: c.scale,
@@ -227,8 +312,14 @@ impl Head {
         p: &Params,
         poses: &[Pose],
         settings: Settings,
+        cache: Option<&super::Cache>,
     ) -> Vec<u32> {
-        let mut frame = raster::render_from_row(a, poses, &self.body, settings, 0, None, Some(p));
+        let turn = raster::Turn {
+            params: p,
+            cache: cache.map(|cache| &cache.turns),
+        };
+        let mut frame =
+            raster::render_from_row(a, poses, &self.body, settings, 0, None, Some(turn));
         let yaw = (p[HEAD_YAW].clamp(-1., 1.) * a.tuning.yaw_degrees / MAX_YAW_DEGREES) as f32;
         let mesh = &self.mesh[usize::from(yaw > 0.)];
         let s = reference().view.projection(a, W as f64, H as f64);
@@ -257,8 +348,20 @@ impl Head {
             })
             .collect();
         let expression = Expression::new(p);
-        let live = expression.active().then(|| front(a, &self.body, p));
-        let pixels = live.as_deref().unwrap_or(&self.front);
+        let local = Mutex::default();
+        let live = expression.active().then(|| {
+            let mut live = cache.map_or(&local, |cache| &cache.live).lock().unwrap();
+            live.update(self, a, p);
+            live
+        });
+        let paint = Paint {
+            head: self,
+            front: live.as_ref().map_or(&self.front, |live| &live.pixels),
+            expression: live.is_some().then_some(&expression),
+            yaw,
+        };
+        #[cfg(target_arch = "x86_64")]
+        let wide = settings.simd && is_x86_feature_detected!("avx2");
         let w = settings.width;
         raster::bands(&mut frame, w, settings.threads, |top, band| {
             let end = top + band.len() / w;
@@ -286,30 +389,26 @@ impl Head {
                     }
                     let x0 = ((l - 0.5).ceil() as usize).min(w);
                     let x1 = ((r - 0.5).ceil() as usize).min(w);
-                    for x in x0..x1 {
-                        let d = P(x as f32 + 0.5, row) - a;
-                        let u = cross(d, c - a) / area;
-                        let v = cross(b - a, d) / area;
-                        let src = i.a + (j.a - i.a) * u + (k.a - i.a) * v;
-                        let dst = i.b + (j.b - i.b) * u + (k.b - i.b) * v;
-                        let weight = self.weight(src, yaw);
-                        let (src, weight) = if weight > 0 && live.is_some() {
-                            self.animate(src, dst, yaw, weight, &expression)
-                        } else {
-                            (src, weight)
-                        };
-                        let color = if weight == 0 {
-                            sample(pixels, W, src)
-                        } else {
-                            let side = self.painted_pixel(src, dst, yaw, &expression);
-                            if weight == 256 {
-                                side
-                            } else {
-                                raster::mix(sample(pixels, W, src), side, weight)
-                            }
-                        };
-                        let dst = &mut band[(y - top) * w + x];
-                        *dst = raster::over(color, *dst);
+                    if x0 >= x1 {
+                        continue;
+                    }
+                    let line = &mut band[(y - top) * w..][x0..x1];
+                    let triangle = Triangle {
+                        origin: a,
+                        edges: [b - a, c - a],
+                        area,
+                        front: [i.a, j.a - i.a, k.a - i.a],
+                        side: [i.b, j.b - i.b, k.b - i.b],
+                    };
+                    #[cfg(target_arch = "x86_64")]
+                    if wide {
+                        // SAFETY: checked AVX2 support above.
+                        unsafe { super::keyed_avx::row(&paint, &triangle, x0, row, line) };
+                        continue;
+                    }
+                    for (x, dst) in (x0..x1).zip(line) {
+                        let (src, side) = triangle.at(P(x as f32 + 0.5, row));
+                        *dst = raster::over(paint.color(src, side), *dst);
                     }
                 }
             }
@@ -426,10 +525,60 @@ impl Head {
     }
 }
 
-struct Expression {
-    eyes: [f32; 2],
-    brows: [[f32; 2]; 2],
-    lips: f32,
+/// One posed triangle and its position in the frontal and side paintings.
+pub(super) struct Triangle {
+    pub origin: P,
+    pub edges: [P; 2],
+    pub area: f32,
+    pub front: [P; 3],
+    pub side: [P; 3],
+}
+impl Triangle {
+    #[inline]
+    fn at(&self, p: P) -> (P, P) {
+        let d = p - self.origin;
+        let u = cross(d, self.edges[1]) / self.area;
+        let v = cross(self.edges[0], d) / self.area;
+        let point = |[o, j, k]: [P; 3]| o + j * u + k * v;
+        (point(self.front), point(self.side))
+    }
+}
+
+pub(super) struct Paint<'a> {
+    pub head: &'a Head,
+    pub front: &'a [u32],
+    pub expression: Option<&'a Expression>,
+    pub yaw: f32,
+}
+impl Paint<'_> {
+    #[inline]
+    pub fn color(&self, src: P, dst: P) -> u32 {
+        let weight = self.head.weight(src, self.yaw);
+        if weight == 0 {
+            return sample(self.front, W, src);
+        }
+        let (src, weight, side) = if let Some(expr) = self.expression {
+            let (src, weight) = self.head.animate(src, dst, self.yaw, weight, expr);
+            if weight == 0 {
+                return sample(self.front, W, src);
+            }
+            let side = self.head.painted_pixel(src, dst, self.yaw, expr);
+            (src, weight, side)
+        } else {
+            (src, weight, sample(&self.head.sheet, SHEET.0, dst))
+        };
+        if weight == 256 {
+            side
+        } else {
+            raster::mix(sample(self.front, W, src), side, weight)
+        }
+    }
+}
+
+pub(super) struct Expression {
+    pub eyes: [f32; 2],
+    pub brows: [[f32; 2]; 2],
+    pub lips: f32,
 }
 impl Expression {
     fn new(p: &Params) -> Self {

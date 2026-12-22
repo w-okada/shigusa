@@ -3,6 +3,10 @@ use crate::{
     deform::Pose,
 };
 use serde::{Deserialize, Serialize};
+use std::{
+    ops::Range,
+    sync::{Arc, Mutex, Weak},
+};
 pub const BG: u32 = 0xff261e1c;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -168,48 +172,112 @@ struct Surface<'a> {
     extra: Vec<[Vertex; 3]>,
     vertices: Vec<Vertex>,
     mesh: Mesh,
-    level: std::borrow::Cow<'a, Level>,
+    level: Texture<'a>,
     opacity: u32,
     bounds: Bounds,
     step: (usize, usize),
     rows: Vec<(i32, i32)>,
 }
+/// A mip level from the avatar, or a blend shared with the session's cache.
+enum Texture<'a> {
+    Artwork(&'a Level),
+    Turned(Arc<Level>),
+}
+impl std::ops::Deref for Texture<'_> {
+    type Target = Level;
+    fn deref(&self) -> &Level {
+        match self {
+            Self::Artwork(level) => level,
+            Self::Turned(level) => level,
+        }
+    }
+}
+
+/// Head and body angles for painted layers, with optional storage for reuse.
+#[derive(Clone, Copy)]
+pub(crate) struct Turn<'a> {
+    pub params: &'a crate::params::Params,
+    pub cache: Option<&'a Turns>,
+}
+
+/// The last blend of each painted layer. A steady body keeps its texture
+/// between frames, and a moving one reuses the allocation.
+#[derive(Default)]
+pub(crate) struct Turns(Mutex<Vec<Turned>>);
+struct Turned {
+    source: Weak<[Vec<Level>; 2]>,
+    // Mip level, right side, blend weight.
+    key: (usize, bool, u32),
+    rows: Range<usize>,
+    level: Arc<Level>,
+}
+
 // Blend only the selected mip level and only for layers with side artwork.
-// Premultiplied RGBA keeps partially transparent outlines free of dark seams.
-fn turned_level(part: &Part, index: usize, yaw: f64) -> std::borrow::Cow<'_, Level> {
-    use std::borrow::Cow;
+// The remaining rows are unspecified, so callers pass every row they sample.
+fn turned_level<'a>(
+    part: &'a Part,
+    index: usize,
+    yaw: f64,
+    rows: Range<usize>,
+    cache: Option<&Turns>,
+) -> Texture<'a> {
     let front = &part.levels[index];
     let Some(turns) = &part.turns else {
-        return Cow::Borrowed(front);
+        return Texture::Artwork(front);
     };
     let amount = yaw.abs().clamp(0., 1.);
     let weight = (256. * amount * amount * (3. - 2. * amount)).round() as u32;
-    if weight == 0 {
-        return Cow::Borrowed(front);
+    if weight == 0 || rows.is_empty() {
+        return Texture::Artwork(front);
     }
-    let side = &turns[usize::from(yaw > 0.)][index];
+    let right = yaw > 0.;
+    let side = &turns[usize::from(right)][index];
     if weight == 256 {
-        return Cow::Borrowed(side);
+        return Texture::Artwork(side);
     }
-    let pair = |a: u32, b: u32| {
-        (((a & 0xff00ff) * (256 - weight) + (b & 0xff00ff) * weight + 0x800080) >> 8) & 0xff00ff
-    };
-    let mut result = Level {
-        width: front.width,
-        height: front.height,
-        pixels: front
-            .pixels
-            .iter()
-            .zip(&side.pixels)
-            .map(|(&a, &b)| pair(a, b) | (pair(a >> 8, b >> 8) << 8))
-            .collect(),
-        occupied: front
+    let key = (index, right, weight);
+    // Breathing moves the crop by a few rows. Leave some margin around it.
+    let mut rows = rows.start / 32 * 32..rows.end.next_multiple_of(32).min(front.height + 1);
+    let source = Arc::downgrade(turns);
+    let mut cached = cache.map(|cache| cache.0.lock().unwrap());
+    let mut previous = None;
+    if let Some(entries) = cached.as_deref_mut() {
+        entries.retain(|entry| entry.source.strong_count() > 0);
+        if let Some(i) = entries.iter().position(|e| e.source.ptr_eq(&source)) {
+            let entry = &entries[i];
+            if entry.key == key {
+                if entry.rows.start <= rows.start && rows.end <= entry.rows.end {
+                    return Texture::Turned(entry.level.clone());
+                }
+                rows = rows.start.min(entry.rows.start)..rows.end.max(entry.rows.end);
+            }
+            previous = Arc::try_unwrap(entries.swap_remove(i).level).ok();
+        }
+    }
+    let mut level = previous
+        .filter(|level| (level.width, level.height) == (front.width, front.height))
+        .unwrap_or_else(|| Level {
+            width: front.width,
+            height: front.height,
+            pixels: vec![0; front.pixels.len()],
+            occupied: Vec::new(),
+        });
+    level.occupied.clear();
+    level.occupied.extend(
+        front
             .occupied
             .iter()
             .zip(&side.occupied)
-            .map(|(a, b)| a | b)
-            .collect(),
-    };
+            .map(|(a, b)| a | b),
+    );
+    let stride = front.width + 1;
+    let range = rows.start * stride..rows.end * stride;
+    blend(
+        &front.pixels[range.clone()],
+        &side.pixels[range.clone()],
+        &mut level.pixels[range],
+        weight,
+    );
     if let Some(legs) = &part.joined {
         // A turned toe extends beyond the frontal outline. Interpolate each
         // shoe in its own half of the walking mesh before the stride is applied.
@@ -217,20 +285,53 @@ fn turned_level(part: &Part, index: usize, yaw: f64) -> std::borrow::Cow<'_, Lev
         let at = |u: f64, n: usize| (u.clamp(0., 1.) * n as f64).round() as usize;
         let split = at((legs.split - r.x) / r.w, front.width);
         let top = at((legs.start - r.y) / r.h, front.height);
-        let stride = front.width + 1;
-        for y in top..front.height {
+        for y in top.max(rows.start)..front.height.min(rows.end) {
             for half in [0..split, split..front.width] {
                 let range = (y * stride + half.start)..(y * stride + half.end);
                 turn_shoe_row(
                     &front.pixels[range.clone()],
                     &side.pixels[range.clone()],
-                    &mut result.pixels[range],
+                    &mut level.pixels[range],
                     weight,
                 );
             }
         }
     }
-    Cow::Owned(result)
+    let level = Arc::new(level);
+    if let Some(entries) = cached.as_deref_mut() {
+        entries.push(Turned {
+            source,
+            key,
+            rows,
+            level: level.clone(),
+        });
+    }
+    Texture::Turned(level)
+}
+
+// Premultiplied RGBA keeps partially transparent outlines free of dark seams.
+#[inline(always)]
+fn blend_pixels(front: &[u32], side: &[u32], dst: &mut [u32], weight: u32) {
+    let pair =
+        |a: u32, b: u32| (((a & RB) * (256 - weight) + (b & RB) * weight + 0x800080) >> 8) & RB;
+    for ((dst, &a), &b) in dst.iter_mut().zip(front).zip(side) {
+        *dst = pair(a, b) | (pair(a >> 8, b >> 8) << 8);
+    }
+}
+fn blend(front: &[u32], side: &[u32], dst: &mut [u32], weight: u32) {
+    #[cfg(target_arch = "x86_64")]
+    {
+        // The same integer operations, vectorized by the compiler.
+        #[target_feature(enable = "avx2")]
+        fn wide(front: &[u32], side: &[u32], dst: &mut [u32], weight: u32) {
+            blend_pixels(front, side, dst, weight);
+        }
+        if is_x86_feature_detected!("avx2") {
+            // SAFETY: checked AVX2 support above.
+            return unsafe { wide(front, side, dst, weight) };
+        }
+    }
+    blend_pixels(front, side, dst, weight);
 }
 
 // Match the two silhouettes at this height. A plain opacity blend would
@@ -279,20 +380,18 @@ fn prepare<'a>(
     (scale, tx, ty): (f64, f64, f64),
     settings: Settings,
     split: Option<&Split>,
-    yaw: f64,
+    // Horizontal angle, visible screen rows and storage for blended artwork.
+    (yaw, screen, cache): (f64, Range<i32>, Option<&Turns>),
 ) -> Surface<'a> {
     let base = &p.levels[0];
     let density =
         (base.width as f64 / (p.rect.w * scale)).max(base.height as f64 / (p.rect.h * scale));
-    let level = turned_level(
-        p,
-        (density.log2().round() as usize).min(p.levels.len() - 1),
-        yaw,
-    );
+    let index = (density.log2().round() as usize).min(p.levels.len() - 1);
+    // Side artwork has the same dimensions at every level.
+    let (width, height) = (p.levels[index].width, p.levels[index].height);
     // Validate before entering the AVX2 loop, including for programmatically
     // constructed textures. This also bounds gather indices to signed i32.
-    assert!((1..=32768).contains(&level.width) && (1..=32768).contains(&level.height));
-    assert_eq!(level.pixels.len(), (level.width + 1) * (level.height + 1));
+    assert!((1..=32768).contains(&width) && (1..=32768).contains(&height));
     let mut bounds = Bounds {
         l: i32::MAX,
         r: i32::MIN,
@@ -309,14 +408,55 @@ fn prepare<'a>(
         Vertex {
             x,
             y,
-            u: u * level.width as f32 - 0.5,
-            v: v * level.height as f32 - 0.5,
+            u: u * width as f32 - 0.5,
+            v: v * height as f32 - 0.5,
         }
     };
     let mut mesh = p.mesh;
-    let mut extra = Vec::new();
-    if let Some(split) = split.filter(|split| std::ptr::eq(split.part, p)) {
+    let split = split.filter(|split| std::ptr::eq(split.part, p));
+    if let Some(split) = split {
         mesh.rows = split.row;
+    }
+    let vertices: Vec<_> = pose
+        .vertices
+        .iter()
+        .zip(&p.uv)
+        .take((mesh.rows + 1) * (mesh.cols + 1))
+        .map(|(&pos, &uv)| vertex(pos, uv))
+        .collect();
+    let rows: Vec<_> = vertices
+        .chunks_exact(p.mesh.cols + 1)
+        .map(|row| {
+            row.iter().fold((i32::MAX, i32::MIN), |(lo, hi), v| {
+                (lo.min(first(v.y)), hi.max(first(v.y)))
+            })
+        })
+        .collect();
+    let mut step = choose_step(&vertices, mesh, settings.error);
+    let sampled = if split.is_some() {
+        0..height + 1
+    } else {
+        // Texture rows are parallel to the mesh rows. Use the same test as
+        // Band::draw, and include the lower neighbour for interpolation.
+        let row = |j: usize| {
+            vertices[j * (mesh.cols + 1)]
+                .v
+                .clamp(0., (height - 1) as f32)
+        };
+        (0..mesh.rows)
+            .step_by(step.1)
+            .map(|y| (y, (y + step.1).min(mesh.rows)))
+            .filter(|&(y, b)| {
+                rows[y].1.max(rows[b].1) > screen.start && rows[y].0.min(rows[b].0) < screen.end
+            })
+            .map(|(y, b)| row(y) as usize..row(b) as usize + 2)
+            .reduce(|a, b| a.start.min(b.start)..a.end.max(b.end))
+            .unwrap_or(0..0)
+    };
+    let level = turned_level(p, index, yaw, sampled, cache);
+    assert_eq!(level.pixels.len(), (width + 1) * (height + 1));
+    let mut extra = Vec::new();
+    if let Some(split) = split {
         let stride = split.columns + 1;
         for patch in &split.patches {
             let points: Vec<_> = patch.iter().map(|&(pos, i)| vertex(pos, p.uv[i])).collect();
@@ -335,26 +475,9 @@ fn prepare<'a>(
             }
         }
     }
-    let vertices: Vec<_> = pose
-        .vertices
-        .iter()
-        .zip(&p.uv)
-        .take((mesh.rows + 1) * (mesh.cols + 1))
-        .map(|(&pos, &uv)| vertex(pos, uv))
-        .collect();
-    let step = if extra.is_empty() {
-        choose_step(&vertices, mesh, settings.error)
-    } else {
-        (1, 1)
-    };
-    let rows = vertices
-        .chunks_exact(p.mesh.cols + 1)
-        .map(|row| {
-            row.iter().fold((i32::MAX, i32::MIN), |(lo, hi), v| {
-                (lo.min(first(v.y)), hi.max(first(v.y)))
-            })
-        })
-        .collect();
+    if !extra.is_empty() {
+        step = (1, 1);
+    }
     Surface {
         extra,
         vertices,
@@ -628,7 +751,7 @@ pub(crate) fn render_with_cache(
         && painted
         && params[crate::params::HEAD_YAW] != 0.
     {
-        return head.render(a, params, poses, settings);
+        return head.render(a, params, poses, settings, cache);
     }
     if let Some(rig) = &a.portrait
         && painted
@@ -658,7 +781,11 @@ pub(crate) fn render_with_cache(
         }
         return rig.render(a, params, settings, (scale, tx, ty), Some(poses), cache);
     }
-    render_from_row(a, poses, visible, settings, 0, None, Some(params))
+    let turn = Turn {
+        params,
+        cache: cache.map(|cache| &cache.turns),
+    };
+    render_from_row(a, poses, visible, settings, 0, None, Some(turn))
 }
 
 pub fn render(a: &Avatar, poses: &[Pose], visible: &[bool], settings: Settings) -> Vec<u32> {
@@ -673,19 +800,36 @@ pub(crate) fn render_from_row(
     settings: Settings,
     first_row: usize,
     split: Option<&Split>,
-    params: Option<&crate::params::Params>,
+    turn: Option<Turn>,
 ) -> Vec<u32> {
+    let Settings {
+        width, height, bg, ..
+    } = settings;
+    let mut frame = vec![bg; width * height];
+    if first_row < height {
+        let rows = &mut frame[first_row * width..];
+        draw_rows(a, poses, visible, settings, (first_row, rows), split, turn);
+    }
+    frame
+}
+
+/// Draw over whole rows of a frame, starting at the given row.
+pub(crate) fn draw_rows(
+    a: &Avatar,
+    poses: &[Pose],
+    visible: &[bool],
+    settings: Settings,
+    (first_row, frame): (usize, &mut [u32]),
+    split: Option<&Split>,
+    turn: Option<Turn>,
+) {
     let Settings {
         width,
         height,
         view,
-        bg,
         ..
     } = settings;
-    let mut frame = vec![bg; width * height];
-    if first_row >= height {
-        return frame;
-    }
+    let screen = first_row as i32..(first_row + frame.len() / width) as i32;
     let w = width as f64;
     let h = height as f64;
     let (scale, tx, ty) = view.projection(a, w, h);
@@ -693,8 +837,9 @@ pub(crate) fn render_from_row(
         .parts
         .iter()
         .zip(poses)
-        .map(|(p, q)| {
-            let yaw = match params {
+        .enumerate()
+        .map(|(i, (p, q))| {
+            let yaw = match turn.map(|turn| turn.params) {
                 Some(values) if view.painted && p.turns.is_some() => {
                     if p.role == crate::avatar::Role::Head {
                         values[crate::params::HEAD_YAW] * a.tuning.yaw_degrees
@@ -705,7 +850,13 @@ pub(crate) fn render_from_row(
                 }
                 _ => 0.,
             };
-            prepare(p, q, (scale, tx, ty), settings, split, yaw)
+            let screen = if visible.get(i).copied().unwrap_or(p.visible) {
+                screen.clone()
+            } else {
+                0..0
+            };
+            let turn = (yaw, screen, turn.and_then(|turn| turn.cache));
+            prepare(p, q, (scale, tx, ty), settings, split, turn)
         })
         .collect();
     let draw = |top, rgba: &mut [u32]| {
@@ -718,13 +869,9 @@ pub(crate) fn render_from_row(
         }
         .run(&surfaces, a, poses, visible);
     };
-    bands(
-        &mut frame[first_row * width..],
-        width,
-        settings.threads,
-        |top, pixels| draw((first_row + top) as i32, pixels),
-    );
-    frame
+    bands(frame, width, settings.threads, |top, pixels| {
+        draw((first_row + top) as i32, pixels)
+    });
 }
 
 /// Split independent rows without changing the sampling coordinates.

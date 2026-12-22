@@ -197,7 +197,7 @@ pub struct Part {
     #[serde(skip)]
     pub levels: Vec<Level>,
     #[serde(skip)]
-    pub(crate) turns: Option<[Vec<Level>; 2]>,
+    pub(crate) turns: Option<std::sync::Arc<[Vec<Level>; 2]>>,
     #[serde(skip)]
     pub grid: Vec<Point>,
     #[serde(skip)]
@@ -508,7 +508,7 @@ fn load_manifest(
                 );
                 Ok::<_, anyhow::Error>(levels)
             };
-            part.turns = Some([layer("left")?, layer("right")?]);
+            part.turns = Some(std::sync::Arc::new([layer("left")?, layer("right")?]));
         }
         if keyed {
             a.keyed = Some(Box::new(crate::portrait::keyed::Head::load(
