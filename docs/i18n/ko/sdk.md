@@ -23,10 +23,10 @@ npm ci
 npm pack
 ```
 
-생성된 `shigusa-client-0.3.0.tgz`을 애플리케이션 프로젝트에 복사하고 애플리케이션 측에서 설치합니다. npm 레지스트리에 공개할 필요가 없습니다.
+생성된 `shigusa-client-0.3.1.tgz`을 애플리케이션 프로젝트에 복사하고 애플리케이션 측에서 설치합니다. npm 레지스트리에 공개할 필요가 없습니다.
 
 ```sh
-npm install ./shigusa-client-0.3.0.tgz
+npm install ./shigusa-client-0.3.1.tgz
 ```
 
 같은 컴퓨터에서 개발하는 경우, SDK 측에서 `npm ci && npm run build`을 실행하고 애플리케이션 측에서 `npm install /path/to/shigusa/sdk/typescript`로도 사용할 수 있다. 소스를 변경한 후 SDK를 다시 빌드하십시오.

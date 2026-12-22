@@ -1,6 +1,6 @@
 [project]
 name = "shigusa-gen"
-version = "0.3.0"
+version = "0.3.1"
 requires-python = ">=3.11"
 dependencies = ["numpy", "pillow", "google-genai", "scipy"]
 

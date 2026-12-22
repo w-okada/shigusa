@@ -23,10 +23,10 @@ npm ci
 npm pack
 ```
 
-O `shigusa-client-0.3.0.tgz` gerado é copiado para o projeto do aplicativo e instalado no lado do aplicativo. Não é necessária a publicação no registo do npm.
+O `shigusa-client-0.3.1.tgz` gerado é copiado para o projeto do aplicativo e instalado no lado do aplicativo. Não é necessária a publicação no registo do npm.
 
 ```sh
-npm install ./shigusa-client-0.3.0.tgz
+npm install ./shigusa-client-0.3.1.tgz
 ```
 
 Se você estiver desenvolvendo na mesma máquina, você pode executar o `npm ci && npm run build` no lado do SDK e usar o `npm install /path/to/shigusa/sdk/typescript` no lado do aplicativo. Recompile o SDK depois de alterar a origem.

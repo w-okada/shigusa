@@ -23,10 +23,10 @@ npm ci
 npm pack
 ```
 
-`shigusa-client-0.3.0.tgz` yang dihasilkan akan disalin ke dalam proyek aplikasi dan dipasang di sisi aplikasi. Tidak ada informasi yang tersedia untuk NPM.
+`shigusa-client-0.3.1.tgz` yang dihasilkan akan disalin ke dalam proyek aplikasi dan dipasang di sisi aplikasi. Tidak ada informasi yang tersedia untuk NPM.
 
 ```sh
-npm install ./shigusa-client-0.3.0.tgz
+npm install ./shigusa-client-0.3.1.tgz
 ```
 
 Untuk mengembangkan pada mesin yang sama, `npm ci && npm run build` dapat dijalankan pada sisi SDK dan digunakan sebagai `npm install /path/to/shigusa/sdk/typescript` pada sisi aplikasi. Jika Anda mengubah sumber, silakan bangun ulang SDK.

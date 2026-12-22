@@ -23,10 +23,10 @@ npm ci
 npm pack
 ```
 
-將生成的 `shigusa-client-0.3.0.tgz` 複製到應用程式專案中,並在應用程式端安裝。 不需要向npm登錄檔公開。
+將生成的 `shigusa-client-0.3.1.tgz` 複製到應用程式專案中,並在應用程式端安裝。 不需要向npm登錄檔公開。
 
 ```sh
-npm install ./shigusa-client-0.3.0.tgz
+npm install ./shigusa-client-0.3.1.tgz
 ```
 
 如果在同一臺機器上開發，則可以在SDK端執行`npm ci && npm run build`，並在應用端作為`npm install /path/to/shigusa/sdk/typescript`。 更改原始碼後,請重新構建 SDK。

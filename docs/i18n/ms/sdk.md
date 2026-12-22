@@ -23,10 +23,10 @@ npm ci
 npm pack
 ```
 
-Salin `shigusa-client-0.3.0.tgz` yang dihasilkan ke dalam projek aplikasi dan pasangkannya di sisi aplikasi. Tidak perlukan pengumuman kepada pendaftaran npm.
+Salin `shigusa-client-0.3.1.tgz` yang dihasilkan ke dalam projek aplikasi dan pasangkannya di sisi aplikasi. Tidak perlukan pengumuman kepada pendaftaran npm.
 
 ```sh
-npm install ./shigusa-client-0.3.0.tgz
+npm install ./shigusa-client-0.3.1.tgz
 ```
 
 Jika anda mengembangkan pada mesin yang sama, jalankan `npm ci && npm run build` di sisi SDK dan `npm install /path/to/shigusa/sdk/typescript` di sisi aplikasi. Bina semula SDK selepas mengubah sumber.

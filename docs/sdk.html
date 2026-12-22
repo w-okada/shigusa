@@ -157,7 +157,7 @@ nav, main { overflow-wrap:anywhere }
     </a>
     <span data-msg="s4">開発者向けドキュメント</span>
     <select id="language" data-msg-aria-label="s269" aria-label=sdkText.s269></select>
-    <div class="version">v0.3.0</div>
+    <div class="version">v0.3.1</div>
   </div>
 </header>
 <div class="layout">
@@ -207,7 +207,7 @@ cd sdk/typescript
 npm ci
 npm pack</code></pre></figure>
       <h3 data-msg="s39">3. 利用するアプリに追加する</h3>
-      <p data-msg="s40">ダウンロードした <code>shigusa-client.tgz</code> をアプリの <code>package.json</code> と同じディレクトリにコピーします。ソースから作成した場合は、以下のファイル名を <code>shigusa-client-0.3.0.tgz</code> に読み替えます。新しいディレクトリで試す場合は、まずそこで <code>npm init -y</code> を実行してください。</p>
+      <p data-msg="s40">ダウンロードした <code>shigusa-client.tgz</code> をアプリの <code>package.json</code> と同じディレクトリにコピーします。ソースから作成した場合は、以下のファイル名を <code>shigusa-client-0.3.1.tgz</code> に読み替えます。新しいディレクトリで試す場合は、まずそこで <code>npm init -y</code> を実行してください。</p>
       <figure class="sample"><figcaption data-msg="s41">ターミナル 2 · アプリのルート</figcaption><pre tabindex="0"><code id="install">npm install ./shigusa-client.tgz
 npm install --save-dev typescript@5.9.3</code></pre></figure>
       <p data-msg="s42" class="note">2 行目はサンプルのコンパイル用です。既存の TypeScript プロジェクトでは導入済みのコンパイラーを使えます。SDK はローカル配布のため、パッケージ名だけを指定して公開レジストリから取得する手順はありません。</p>

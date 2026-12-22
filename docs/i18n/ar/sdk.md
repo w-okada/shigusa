@@ -23,10 +23,10 @@ npm ci
 npm pack
 ```
 
-نسخ `shigusa-client-0.3.0.tgz` المولد إلى مشروع التطبيق، وتثبيته على جانب التطبيق. لا يلزم الإعلان في سجل npm.
+نسخ `shigusa-client-0.3.1.tgz` المولد إلى مشروع التطبيق، وتثبيته على جانب التطبيق. لا يلزم الإعلان في سجل npm.
 
 ```sh
-npm install ./shigusa-client-0.3.0.tgz
+npm install ./shigusa-client-0.3.1.tgz
 ```
 
 إذا كنت تقوم بالتطوير على نفس الجهاز، يمكنك تشغيل `npm ci && npm run build` على جانب SDK و `npm install /path/to/shigusa/sdk/typescript` على جانب التطبيق. إذا قمت بتغيير المصدر ، فتأكد من إعادة بناء SDK.

@@ -23,10 +23,10 @@ npm ci
 npm pack
 ```
 
-Copy the generated `shigusa-client-0.3.0.tgz` to your application project and install it on the application side. Publication to the npm registry is not required.
+Copy the generated `shigusa-client-0.3.1.tgz` to your application project and install it on the application side. Publication to the npm registry is not required.
 
 ```sh
-npm install ./shigusa-client-0.3.0.tgz
+npm install ./shigusa-client-0.3.1.tgz
 ```
 
 If you are developing on the same machine, you can run `npm ci && npm run build` on the SDK side and use it as `npm install /path/to/shigusa/sdk/typescript` on the application side. Rebuild the SDK after changing the source.
