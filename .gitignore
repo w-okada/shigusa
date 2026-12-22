@@ -16,3 +16,4 @@ node_modules/
 sdk/typescript/dist/
 sdk/typescript/*.tgz
 memo/
+experiments/
